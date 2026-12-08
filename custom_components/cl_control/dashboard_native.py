@@ -640,7 +640,11 @@ def build_dashboard_model(
         if domain in {"light", "switch"} and entity_id in card_power_sources:
             item["power_entity"] = card_power_sources[entity_id]
         if domain == 'media_player':
-            matches = remotes_by_device.get(item['device_id'], []) if platform in {'samsungtv', 'androidtv', 'androidtv_remote'} else []
+            matches = []
+            if platform in {"samsungtv", "androidtv", "androidtv_remote", "vidaa"}:
+                matches = remotes_by_device.get(item["device_id"], [])
+                if platform == "vidaa":
+                    matches = [remote for remote in matches if remote_platforms[remote] == "vidaa"]
             if len(matches) == 1:
                 item['remote_entity'] = matches[0]
                 item['remote_platform'] = remote_platforms.get(matches[0], '')

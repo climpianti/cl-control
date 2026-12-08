@@ -121,6 +121,26 @@ class MultimediaDashboardTests(unittest.TestCase):
         card = next(c for c in system_cards(media) if c.get('entity')=='media_player.tv')
         self.assertNotIn('remote_entity', card)
 
+    def test_vidaa_pairs_only_its_own_remote_in_media_and_room(self):
+        entities = [
+            {"entity_id": "media_player.tv", "platform": "vidaa",
+             "device_id": "tv-device", "area_id": "living"},
+            {"entity_id": "remote.tv_vidaa", "platform": "vidaa", "device_id": "tv-device"},
+            {"entity_id": "remote.tv_other", "platform": "androidtv_remote", "device_id": "tv-device"},
+            {"entity_id": "remote.other_vidaa", "platform": "vidaa", "device_id": "other-device"},
+        ]
+        for disabled in (False, True):
+            entities[1]["disabled"] = disabled
+            config = build_native_lovelace(self.model(entities=entities))
+            for view in (v for v in config["views"] if v["path"] in ("area-living", "media")):
+                with self.subTest(disabled=disabled, view=view["path"]):
+                    card = next(c for c in system_cards(view) if c.get("entity") == "media_player.tv")
+                    if disabled:
+                        self.assertNotIn("remote_entity", card)
+                    else:
+                        self.assertEqual(card["remote_entity"], "remote.tv_vidaa")
+                        self.assertEqual(card["remote_platform"], "vidaa")
+
     def test_ambiguous_remote_is_not_paired(self):
         model = self.model(entities=[
             {'entity_id':'media_player.tv','platform':'samsungtv','device_id':'device-1','area_id':'living'},

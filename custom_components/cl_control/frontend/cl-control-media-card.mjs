@@ -302,6 +302,7 @@ export class CLControlMediaCard extends HTMLElement {
       samsungtv:{HOME:'KEY_HOME',UP:'KEY_UP',MENU:'KEY_MENU',LEFT:'KEY_LEFT',ENTER:'KEY_ENTER',RIGHT:'KEY_RIGHT',BACK:'KEY_RETURN',DOWN:'KEY_DOWN',EXIT:'KEY_EXIT',VOLUMEDOWN:'KEY_VOLDOWN',MUTE:'KEY_MUTE',VOLUMEUP:'KEY_VOLUP',CHANNELDOWN:'KEY_CHDOWN',GUIDE:'KEY_GUIDE',CHANNELUP:'KEY_CHUP'},
       androidtv:{HOME:'HOME',UP:'UP',MENU:'MENU',LEFT:'LEFT',ENTER:'CENTER',RIGHT:'RIGHT',BACK:'BACK',DOWN:'DOWN',EXIT:'ESCAPE',VOLUMEDOWN:'VOLUME_DOWN',MUTE:'MUTE',VOLUMEUP:'VOLUME_UP'},
       androidtv_remote:{HOME:'HOME',UP:'DPAD_UP',MENU:'MENU',LEFT:'DPAD_LEFT',ENTER:'DPAD_CENTER',RIGHT:'DPAD_RIGHT',BACK:'BACK',DOWN:'DPAD_DOWN',VOLUMEDOWN:'VOLUME_DOWN',MUTE:'MUTE',VOLUMEUP:'VOLUME_UP',CHANNELDOWN:'CHANNEL_DOWN',GUIDE:'GUIDE',CHANNELUP:'CHANNEL_UP'},
+      vidaa:{HOME:'home',UP:'up',MENU:'menu',LEFT:'left',ENTER:'ok',RIGHT:'right',BACK:'back',DOWN:'down',EXIT:'exit',VOLUMEDOWN:'volume_down',MUTE:'mute',VOLUMEUP:'volume_up',CHANNELDOWN:'channel_down',GUIDE:'guide',CHANNELUP:'channel_up'},
     };
     const platform=String(this._config.remote_platform||'').toLowerCase();
     return {...(profiles[platform]||{}),...(this._config.remote_commands||{})};
@@ -331,7 +332,7 @@ export class CLControlMediaCard extends HTMLElement {
     existing?.remove();
     const isLG=!this._config.remote_entity&&this._config.remote_type==='webostv'&&!!this._hass?.services?.webostv?.button;
     const platform=String(this._config.remote_platform||'').toLowerCase();
-    const platformNames={samsungtv:'Samsung TV',androidtv:'Android TV / Fire TV',androidtv_remote:'Android TV Remote'};
+    const platformNames={samsungtv:'Samsung TV',androidtv:'Android TV / Fire TV',androidtv_remote:'Android TV Remote',vidaa:'Telecomando VIDAA'};
     const dialog=document.createElement('dialog');
     dialog.className='cl-remote-modal';
     dialog.dataset.remoteMode=isLG?'webostv':'remote';

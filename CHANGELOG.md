@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.5.3-beta.48 — Telecomando VIDAA
+
+- La card Multimedia collega automaticamente il lettore VIDAA al telecomando VIDAA dello stesso dispositivo Home Assistant.
+- Il telecomando gestisce Home, menu, navigazione, volume, canali e guida TV.
+- Gli abbinamenti manuali già configurati dall’installatore conservano la precedenza.
+
 ## 3.5.3-beta.47 — Alexa unificata nella card Multimedia
 
 - Le entità di ogni dispositivo Alexa/Echo sono associate automaticamente al proprio `media_player` tramite `device_id`, senza associare dispositivi tramite nomi simili.

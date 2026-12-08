@@ -71,6 +71,24 @@ async function mount(page,source){
     [...panel.querySelectorAll('button')].find(b=>b.textContent==='OK').click();await Promise.resolve();
     if(calls.at(-1)?.[2]?.command!=='DPAD_CENTER')throw Error('Android TV Remote mapping failed');
     panel.close();
+    card.setConfig({entity:'media_player.salotto',remote_entity:'remote.vidaa_test',remote_platform:'vidaa'});
+    card.hass=hass;
+    card.shadowRoot.querySelector('.remote').click();
+    panel=card.shadowRoot.querySelector('dialog');
+    if(panel.getAttribute('aria-label')!=='Telecomando VIDAA')throw Error('VIDAA remote title missing');
+    for(const [key,command] of Object.entries({
+      HOME:'home', UP:'up', MENU:'menu', LEFT:'left', ENTER:'ok', RIGHT:'right',
+      BACK:'back', DOWN:'down', EXIT:'exit', VOLUMEDOWN:'volume_down',
+      MUTE:'mute', VOLUMEUP:'volume_up', CHANNELDOWN:'channel_down', GUIDE:'guide', CHANNELUP:'channel_up'
+    })){
+      const countBefore=calls.length;
+      panel.querySelector(`button[data-remote-key=${key}]`).click();
+      await Promise.resolve();
+      const call=calls.at(-1);
+      if(calls.length!==countBefore+1||call[0]!=='remote'||call[1]!=='send_command'||
+         call[2].entity_id!=='remote.vidaa_test'||call[2].command!==command)throw Error('VIDAA key mapping failed: '+key);
+    }
+    panel.close();
     card.setConfig({entity:'media_player.salotto',remote_entity:'remote.living',remote_platform:'unknown'});card.hass=hass;
     card.shadowRoot.querySelector('.remote').click();panel=card.shadowRoot.querySelector('dialog');
     if(![...panel.querySelectorAll('button')].find(b=>b.textContent==='OK').disabled)throw Error('Unknown profile sent guessed key');
