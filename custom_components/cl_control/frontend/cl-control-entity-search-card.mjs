@@ -2,6 +2,37 @@ import { GLASS_SURFACE, NATIVE_GLASS } from './cl-control-glass.mjs';
 /* CL Control searchable systems: filter by name without changing entity states. */
 const norm = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().trim();
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+// Live state classification is intentionally independent from the HA summary sensor:
+// a powered-on TV in "on", "idle" or "paused" still belongs among active devices.
+const ACTIVE_MODULES = new Set(['lights', 'covers', 'climate', 'media']);
+export function isSystemActive(module, state) {
+  const value = String(typeof state === 'string' ? state : state?.state ?? '').toLowerCase();
+  if (!value || value === 'unknown' || value === 'unavailable') return false;
+  if (module === 'lights') return value === 'on';
+  if (module === 'covers') return value !== 'closed';
+  if (module === 'climate') return value !== 'off';
+  if (module === 'media') return ['on', 'idle', 'paused', 'playing', 'buffering'].includes(value);
+  return false;
+}
+// Keep devices within their original area and installer order, but make active
+// areas appear before any inactive devices. Never duplicate a device or an
+// area-wide lights action when an area contains both active and inactive items.
+export function groupActiveFirst(groups, module, states = {}) {
+  if (!ACTIVE_MODULES.has(module)) return {active: [], other: groups};
+  const active = [], other = [];
+  for (const group of groups) {
+    const activeEntities = [], otherEntities = [];
+    for (const item of group.entities) {
+      (isSystemActive(module, states?.[item.entity]) ? activeEntities : otherEntities).push(item);
+    }
+    if (activeEntities.length) active.push({...group, entities: activeEntities});
+    if (otherEntities.length) other.push({
+      ...group, entities: otherEntities,
+      heading_card: activeEntities.length ? null : group.heading_card,
+    });
+  }
+  return {active, other};
+}
 class CLControlEntitySearchCard extends HTMLElement {
   constructor() {
     super();
@@ -28,11 +59,25 @@ class CLControlEntitySearchCard extends HTMLElement {
       })),
     }));
     this._cards.clear();
+    this._activeSignature = this._activitySignature();
     this._render();
   }
   set hass(hass) {
     this._hass = hass;
     for (const card of this._cards.values()) card.hass = hass;
+    const next = this._activitySignature();
+    if (next !== this._activeSignature) {
+      this._activeSignature = next;
+      this._renderResults();
+    }
+  }
+  _activitySignature() {
+    const module = this._config?.module;
+    if (!ACTIVE_MODULES.has(module)) return '';
+    const states = this._hass?.states || {};
+    return this._groups.map(group =>
+      group.entities.map(item => isSystemActive(module, states[item.entity]) ? '1' : '0').join('')
+    ).join('|');
   }
   getCardSize() { return Math.max(2, Math.ceil(this._groups.reduce((n,g)=>n+g.entities.length,0)/2)); }
   async _makeCard(item) {
@@ -61,6 +106,8 @@ class CLControlEntitySearchCard extends HTMLElement {
         button[aria-hidden="false"]{display:flex}
         button ha-icon{--mdc-icon-size:17px;color:inherit}
         .meta{padding:10px 5px 3px;color:var(--secondary-text-color,#b3bfcd);font-size:12px}
+        .priority{display:flex;align-items:center;gap:12px;margin:22px 6px 6px;color:#e3f3ff;font-size:15px;font-weight:650}
+        .priority::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,rgba(115,183,240,.42),transparent)}
         .group{margin-top:17px}
         .heading{display:flex;align-items:center;gap:9px;font-size:18px;font-weight:500;padding:0 7px 12px}
         .heading ha-icon{--mdc-icon-size:22px}
@@ -104,7 +151,19 @@ class CLControlEntitySearchCard extends HTMLElement {
       empty.innerHTML='<ha-icon icon="mdi:magnify-close"></ha-icon><strong style="display:block;margin-top:9px">Nessun risultato</strong><p>Prova con un altro nome.</p>';
       root.append(empty);return;
     }
-    for (const group of groups) {
+    const {active, other} = groupActiveFirst(groups, this._config.module, this._hass?.states || {});
+    const batches = active.length
+      ? [{title: 'Attivi', groups: active}, {title: 'Altri dispositivi', groups: other}]
+      : [{title: '', groups: other}];
+    for (const batch of batches) {
+      if (!batch.groups.length) continue;
+      if (batch.title) {
+        const heading = document.createElement('div');
+        heading.className = 'priority';
+        heading.textContent = batch.title;
+        root.append(heading);
+      }
+      for (const group of batch.groups) {
       if (token !== this._renderToken) return;
       const section=document.createElement('section');section.className='group';
       if (group.heading_card) {
@@ -125,6 +184,7 @@ class CLControlEntitySearchCard extends HTMLElement {
         tiles.append(card);
       }
       section.append(tiles);root.append(section);
+      }
     }
   }
 }
