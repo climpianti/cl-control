@@ -1871,6 +1871,7 @@ def build_native_lovelace(model: dict[str, Any]) -> dict[str, Any]:
                     "column_span": 3,
                     "cards": [{
                         "type": "custom:cl-control-entity-search-card",
+                        "module": module,
                         "placeholder": {
                             "lights": "Cerca una luce...",
                             "covers": "Cerca un'apertura...",
