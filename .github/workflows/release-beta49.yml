@@ -29,7 +29,7 @@ jobs:
           v = "3.5.3-beta.49"
           assert json.loads(Path("custom_components/cl_control/manifest.json").read_text())["version"] == v
           assert f'VERSION = "{v}"' in Path("custom_components/cl_control/const.py").read_text()
-          assert f'ASSET_REVISION = "{v}-vidaa"' in Path("custom_components/cl_control/frontend.py").read_text()
+          assert f'ASSET_REVISION = "{v}-active-first"' in Path("custom_components/cl_control/frontend.py").read_text()
           PY
       - name: Python offline regressions (including multimedia and system views)
         run: python tests/run_offline.py
@@ -85,4 +85,4 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "CL Control 3.5.3-beta.49 - Sistemi: dispositivi attivi in evidenza" \
             --prerelease \
-            --notes-file docs/RELEASE_BETA48.md
+            --notes-file docs/RELEASE_BETA49.md
