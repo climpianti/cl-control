@@ -120,7 +120,7 @@ def restricted_dashboard(payload: dict[str, Any], scope: dict[str, Any] | None) 
     if scope is None:
         return deepcopy(payload)
     from .dashboard_native import (AREA_MODULE_LABELS, _branding_section,
-                                  _entity_card, _system_summary_card, _navigation_shortcut)
+                                  _entity_card, _system_summary_card, _navigation_shortcut, _welcome_section)
     model = payload.get("model") or {}
     config = payload.get("config") or {}
     areas = list(model.get("areas") or [])
@@ -227,6 +227,7 @@ def restricted_dashboard(payload: dict[str, Any], scope: dict[str, Any] | None) 
                 "max_columns": 3, "sections": sections}
 
     area_links = []
+    floor_groups = {}
     system_links = []
     views = []
     for area in areas:
@@ -240,12 +241,16 @@ def restricted_dashboard(payload: dict[str, Any], scope: dict[str, Any] | None) 
         name = str(area.get("name") or area_id)
         views.append(view(path, name, entries))
         # Explicit telemetry only: this card does not discover other area entities.
-        area_links.append({"type": "custom:cl-control-area-pro-card",
+        area_card = {"type": "custom:cl-control-area-pro-card",
                            "area": area_id, "name": name,
                            "icon": area.get("icon") or "mdi:home-outline",
                            "picture": area.get("picture") if area.get("show_picture", True) else "",
                            "navigation_path": path, "telemetry": {},
-                           "grid_options": {"columns": 6, "rows": "auto"}})
+                           "grid_options": {"columns": 6, "rows": "auto"}}
+        floor_id = str(area.get("floor_id") or "")
+        floor = floor_groups.setdefault(floor_id, {"name": str(area.get("floor_name") or "Altre aree"),
+            "order": area.get("floor_order") or 0, "cards": []})
+        floor["cards"].append(area_card)
 
     for module in SYSTEMS:
         if module not in safe and module != "commands":
@@ -275,7 +280,16 @@ def restricted_dashboard(payload: dict[str, Any], scope: dict[str, Any] | None) 
                     name="Energia", icon="mdi:lightning-bolt", path="energy")))
                 break
 
+    for floor_id, floor in sorted(floor_groups.items(), key=lambda pair: (not bool(pair[0]), pair[1]["order"], pair[1]["name"].casefold())):
+        if floor_id or len(floor_groups) > 1:
+            area_links.append(heading(floor["name"]))
+        area_links.extend(floor["cards"])
     home_sections = [_branding_section(presentation, "home", column_span=3)]
+    welcome = model.get("welcome") or {}
+    presentation["welcome"] = {"mode": welcome.get("mode") or "compact", "secondary_mode": "auto"}
+    welcome_section = _welcome_section(presentation, column_span=3)
+    if welcome_section is not None and (area_links or system_links):
+        home_sections.append(welcome_section)
     if not have_any or not (area_links or system_links):
         home_sections.append({"type": "grid", "column_span": 3, "cards": [
             heading("Nessun accesso CL Control"),
