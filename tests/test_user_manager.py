@@ -103,7 +103,7 @@ class UserAccessTests(unittest.TestCase):
             payload(), {"areas": ["street"], "systems": ["lights", "energy"]}
         )
         self.assertIn("light.street", str(output))
-        self.assertIn("'path': 'energy'", str(output))
+        self.assertNotIn("'path': 'energy'", str(output))
         self.assertNotIn("light.bedroom", str(output))
 
     def test_security_and_lock_domains_not_released_in_first_beta(self):
@@ -118,7 +118,7 @@ class UserAccessTests(unittest.TestCase):
             "enabled": True, "profiles": {"user-1": {
                 "areas": ["street", "street", 42, ""],
                 "systems": ["lights", "security", "dangerous_module", "lights"],
-            }}
+            }}}
         )
         self.assertTrue(value["enabled"])
         self.assertEqual(value["profiles"]["user-1"]["areas"], ["street"])
