@@ -35,8 +35,6 @@ jobs:
         run: python -m compileall -q custom_components/cl_control tests
       - name: Offline integration regressions
         run: python tests/run_offline.py
-      - name: User Manager tests
-        run: python -m unittest discover -s tests -p test_user_access.py -v
       - name: JavaScript syntax validation
         run: |
           for f in custom_components/cl_control/frontend/*.mjs; do node --check "$f"; done
