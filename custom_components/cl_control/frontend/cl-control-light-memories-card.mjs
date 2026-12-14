@@ -74,7 +74,7 @@ export class CLLightMemoriesCard extends HTMLElement {
     return s?.state==='on'&&(s.attributes?.supported_color_modes||[]).some(m=>DIM.has(m));
   }
   async _loadHomeFavorite(){
-    if(!this._hass||!this._isPreset())return;
+    if(!this._hass||!this._isPreset()||this._config.restricted_profile)return;
     try{
       const config=await this._hass.callWS({type:'cl_control/config/get'});
       this._homeFavorite=(config?.favorites||[]).includes(this._config.entity);
@@ -84,7 +84,7 @@ export class CLLightMemoriesCard extends HTMLElement {
     }catch(e){console.warn('Cannot read Home favorites',e);}
   }
   async _toggleHomeFavorite(){
-    if(this._favoriteBusy||!this._hass)return;
+    if(this._favoriteBusy||!this._hass||this._config.restricted_profile)return;
     this._favoriteBusy=true;
     try{
       const result=await this._hass.callWS({type:'cl_control/favorites/toggle',entity_id:this._config.entity});
@@ -95,7 +95,7 @@ export class CLLightMemoriesCard extends HTMLElement {
     finally{this._favoriteBusy=false;}
   }
   async _load(){
-    if(!this._hass||!this._connected)return;
+    if(!this._hass||!this._connected||this._config.restricted_profile)return;
     const sequence=++this._sequence;
     try{
       const response=await this._hass.callWS({type:'cl_control/light_memories/list',
@@ -106,7 +106,7 @@ export class CLLightMemoriesCard extends HTMLElement {
     finally{if(sequence===this._sequence&&this._connected){this._loading=false;this._render();}}
   }
   async _action(operation,data){
-    if(this._busy)return;
+    if(this._busy||this._config.restricted_profile)return;
     this._busy=true;this._error='';this._notice='';this._render();
     try{
       await this._hass.callWS({type:`cl_control/light_memories/${operation}`,...data});
@@ -157,7 +157,7 @@ export class CLLightMemoriesCard extends HTMLElement {
   _controlsHTML(){
     const m=this._lightModel();
     const slider=(kind,label,min,max,cls)=>`<label class="rail ${cls}"><span>${label}<output data-value="${kind}"></output></span><input type="range" data-control="${kind}" aria-label="${label}" min="${min}" max="${max}" step="1"></label>`;
-    return `<div class="light-head"><button class="bulb" id="moreInfo" aria-label="Dettagli luce"><svg viewBox="0 0 32 42" aria-hidden="true"><path class="glass" d="M16 2C8 2 3 8 3 15c0 5 3 8 6 12v4h14v-4c3-4 6-7 6-12C29 8 24 2 16 2Z"/><path class="base" d="M9 32h14v3H9zm1 5h12l-3 4h-6z"/></svg></button><div class="identity"><strong>${esc(this._config.name||m.a.friendly_name||this._config.entity)}</strong><small id="lightState"></small><small id="lightPower" class="powerMeter cl-power-meter" hidden>${INSTANT_POWER_GLYPH}<span class="cl-power-value"></span></small></div><button class="star ${this._homeFavorite?'saved':''}" id="homeFavorite" aria-label="Preferito Home" aria-pressed="${this._homeFavorite}" title="Aggiungi o rimuovi dai preferiti Home">${this._homeFavorite?'★':'☆'}</button><button id="power" class="power" role="switch" aria-label="Accensione luce"><span><ha-icon icon="mdi:power"></ha-icon></span></button></div><button id="adjust" class="adjust" aria-expanded="${this._detailsExpanded}" aria-controls="lightAdjustments" ${!m.dim&&!m.rgb&&!m.temp&&!m.white?'hidden':''}>${this._detailsExpanded?'Chiudi regolazioni':'Regola'}</button><div id="lightAdjustments" class="rails" ${!this._detailsExpanded?'hidden':''}>${m.dim?slider('brightness','Luminosità',0,100,'brightness'):''}${m.rgb?slider('hue','RGB',0,360,'hue'):''}${m.temp?slider('temp','Bianco · temperatura',m.a.min_color_temp_kelvin||2000,m.a.max_color_temp_kelvin||6500,'temperature'):''}${m.white?slider('white','Bianco W',0,100,'white'):''}</div>`;
+    return `<div class="light-head"><button class="bulb" id="moreInfo" aria-label="Dettagli luce"><svg viewBox="0 0 32 42" aria-hidden="true"><path class="glass" d="M16 2C8 2 3 8 3 15c0 5 3 8 6 12v4h14v-4c3-4 6-7 6-12C29 8 24 2 16 2Z"/><path class="base" d="M9 32h14v3H9zm1 5h12l-3 4h-6z"/></svg></button><div class="identity"><strong>${esc(this._config.name||m.a.friendly_name||this._config.entity)}</strong><small id="lightState"></small><small id="lightPower" class="powerMeter cl-power-meter" hidden>${INSTANT_POWER_GLYPH}<span class="cl-power-value"></span></small></div><button class="star ${this._homeFavorite?'saved':''}" id="homeFavorite" ${this._config.restricted_profile?'hidden':''} aria-label="Preferito Home" aria-pressed="${this._homeFavorite}" title="Aggiungi o rimuovi dai preferiti Home">${this._homeFavorite?'★':'☆'}</button><button id="power" class="power" role="switch" aria-label="Accensione luce"><span><ha-icon icon="mdi:power"></ha-icon></span></button></div><button id="adjust" class="adjust" aria-expanded="${this._detailsExpanded}" aria-controls="lightAdjustments" ${!m.dim&&!m.rgb&&!m.temp&&!m.white?'hidden':''}>${this._detailsExpanded?'Chiudi regolazioni':'Regola'}</button><div id="lightAdjustments" class="rails" ${!this._detailsExpanded?'hidden':''}>${m.dim?slider('brightness','Luminosità',0,100,'brightness'):''}${m.rgb?slider('hue','RGB',0,360,'hue'):''}${m.temp?slider('temp','Bianco · temperatura',m.a.min_color_temp_kelvin||2000,m.a.max_color_temp_kelvin||6500,'temperature'):''}${m.white?slider('white','Bianco W',0,100,'white'):''}</div>`;
   }
   _syncControls(){
     if(!this._isPreset())return;
@@ -553,7 +553,7 @@ export class CLLightMemoriesCard extends HTMLElement {
       .light-card .power:disabled{opacity:.48;cursor:default}
       @media(prefers-reduced-motion:reduce){.light-card .power,.light-card .power span{transition:none}}
     ${INSTANT_POWER_BADGE_CSS}
-    :host{--primary-text-color:#f5f7fc;--secondary-text-color:#bdcadd;--primary-color:#356a9c;--card-background-color:#18222b;--secondary-background-color:#ffffff08;--divider-color:#ffffff20}ha-card:not(.light-card){display:block;border-radius:25px;${GLASS_SURFACE}}</style><ha-card class="${preset?'light-card':''}">${preset&&!manager?this._controlsHTML():''}${preset&&this._error&&!this._expanded?`<div class="message" role="alert">${esc(this._error)}</div>`:''}<div class="content" id="presetPanel" ${preset&&!this._expanded?'hidden':''}>${manager?'<h3>Preset della luce</h3>':preset?'':'<h3>Scenari luci</h3>'}<p class="intro">${preset?'Salva luminosità e colore attuali nei tuoi preferiti.':'Seleziona le luci e fotografa il loro stato attuale. Il salvataggio non aziona le luci.'} Salvati per il tuo utente, anche dopo un riavvio.</p>${this._error?`<div class="message" role="alert">${esc(this._error)}</div>`:''}${this._notice?`<div class="message" role="status">${esc(this._notice)}</div>`:''}${selector}<div class="save"><input id="name" aria-label="Nome ${preset?'preferito':'scenario'}" maxlength="64" placeholder="${preset?'Es. Lettura calda':'Es. Serata in casa'}" value="${esc(this._name)}" ${this._busy?'disabled':''}><button id="capture" class="primary" disabled><ha-icon icon="mdi:camera-outline"></ha-icon> ${preset?'Salva preferito':'Fotografa e salva'}</button></div>${preset?'<p id="presetHint" class="intro">Accendi e regola la luce per salvare un preferito dimmer o colore.</p>':''}<div>${this._loading?'<div class="empty">Caricamento…</div>':rows||`<div class="empty">Nessun ${preset?'preferito':'scenario'} salvato.</div>`}</div><button id="refresh" ${this._busy?'disabled':''}>Aggiorna elenco</button></div></ha-card>`;
+    :host{--primary-text-color:#f5f7fc;--secondary-text-color:#bdcadd;--primary-color:#356a9c;--card-background-color:#18222b;--secondary-background-color:#ffffff08;--divider-color:#ffffff20}ha-card:not(.light-card){display:block;border-radius:25px;${GLASS_SURFACE}}</style><ha-card class="${preset?'light-card':''}">${preset&&!manager?this._controlsHTML():''}${preset&&this._error&&!this._expanded?`<div class="message" role="alert">${esc(this._error)}</div>`:''}<div class="content" id="presetPanel" ${this._config.restricted_profile||preset&&!this._expanded?'hidden':''}>${manager?'<h3>Preset della luce</h3>':preset?'':'<h3>Scenari luci</h3>'}<p class="intro">${preset?'Salva luminosità e colore attuali nei tuoi preferiti.':'Seleziona le luci e fotografa il loro stato attuale. Il salvataggio non aziona le luci.'} Salvati per il tuo utente, anche dopo un riavvio.</p>${this._error?`<div class="message" role="alert">${esc(this._error)}</div>`:''}${this._notice?`<div class="message" role="status">${esc(this._notice)}</div>`:''}${selector}<div class="save"><input id="name" aria-label="Nome ${preset?'preferito':'scenario'}" maxlength="64" placeholder="${preset?'Es. Lettura calda':'Es. Serata in casa'}" value="${esc(this._name)}" ${this._busy?'disabled':''}><button id="capture" class="primary" disabled><ha-icon icon="mdi:camera-outline"></ha-icon> ${preset?'Salva preferito':'Fotografa e salva'}</button></div>${preset?'<p id="presetHint" class="intro">Accendi e regola la luce per salvare un preferito dimmer o colore.</p>':''}<div>${this._loading?'<div class="empty">Caricamento…</div>':rows||`<div class="empty">Nessun ${preset?'preferito':'scenario'} salvato.</div>`}</div><button id="refresh" ${this._busy?'disabled':''}>Aggiorna elenco</button></div></ha-card>`;
     this.shadowRoot.querySelector('#name')?.addEventListener('input',e=>{this._name=e.target.value;this._syncState();});
     this.shadowRoot.querySelector('#capture')?.addEventListener('click',()=>this._capture());
     this.shadowRoot.querySelector('#moreInfo')?.addEventListener('click',()=>this._moreInfo());
