@@ -19,6 +19,7 @@ class CLControlUserManagerCard extends HTMLElement {
     this._busy = false;
     this._users = [];
     this._areas = [];
+    this._commands = [];
     this._policy = {enabled:false,profiles:{}};
     this._selected = '';
     this._error = '';
@@ -40,6 +41,7 @@ class CLControlUserManagerCard extends HTMLElement {
     try {
       const result = await this._hass.callWS({type:'cl_control/users/list'});
       this._users = (result.users || []).filter(user => !user.is_admin && user.is_active);
+      this._commands = Array.isArray(result.commands) ? result.commands : [];
       this._policy = result.policy || {enabled:false,profiles:{}};
       this._areas = await this._hass.callWS({type:'config/area_registry/list'});
       if (!this._users.some(user => user.id === this._selected)) this._selected = this._users[0]?.id || '';
@@ -51,7 +53,7 @@ class CLControlUserManagerCard extends HTMLElement {
     } finally { this._busy = false; this._render(); }
   }
   _current() {
-    return this._policy.profiles?.[this._selected] || {areas:[],systems:[]};
+    return this._policy.profiles?.[this._selected] || {areas:[],systems:[],command_entities:[]};
   }
   _collect() {
     const profile = this._current();
@@ -60,6 +62,7 @@ class CLControlUserManagerCard extends HTMLElement {
       this._policy.profiles[this._selected] = {
         areas: [...this.shadowRoot.querySelectorAll('[data-area]:checked')].map(x => x.value),
         systems: [...this.shadowRoot.querySelectorAll('[data-system]:checked')].map(x => x.value),
+        command_entities: [...this.shadowRoot.querySelectorAll('[data-command]:checked')].map(x => x.value),
       };
     }
     const enabled = this.shadowRoot.querySelector('#userManagerEnabled');
@@ -110,7 +113,11 @@ class CLControlUserManagerCard extends HTMLElement {
       this.shadowRoot.querySelector('#refreshUsers')?.addEventListener('click',()=>this._load());
       return;
     }
-    const profile=this._current(), areaSet=new Set(profile.areas || []), systemSet=new Set(profile.systems || []);
+    const profile=this._current(), areaSet=new Set(profile.areas || []),
+      systemSet=new Set(profile.systems || []), commandSet=new Set(profile.command_entities || []);
+    const areaName = new Map(this._areas.map(area => [
+      String(area.area_id || area.id || ''), String(area.name || 'Area')
+    ]));
     const areas = this._areas.map(area=>({
       id:String(area.area_id||area.id||''),name:String(area.name||'Area'),
     })).filter(item=>item.id).sort((a,b)=>a.name.localeCompare(b.name,'it'));
@@ -135,16 +142,37 @@ class CLControlUserManagerCard extends HTMLElement {
       <h3>Sistemi autorizzati</h3><div class="grid">
         ${SYSTEMS.map(([id,label])=>`<label class="item"><input type="checkbox" data-system value="${id}" ${systemSet.has(id)?'checked':''}>${escapeText(label)}</label>`).join('')}
       </div>
+      <h3>Pulsanti speciali autorizzati singolarmente</h3>
+      <p class="muted">Seleziona solo i pulsanti necessari, ad esempio Apertura Scala.
+      Questa autorizzazione è indipendente dalle aree e dagli altri sistemi. Ogni pressione
+      richiede conferma ed è verificata dal backend di CL Control.</p>
+      <input id="commandSearch" type="search" placeholder="Cerca pulsante o area…" aria-label="Cerca pulsante" style="width:100%;margin-bottom:10px;padding:12px;border:1px solid #669ac565;border-radius:12px;background:var(--card-background-color,#17253a);color:var(--primary-text-color,#fff)">
+      <div class="grid" id="commandList">
+        ${this._commands.map(command=>`<label class="item" data-command-label="${escapeText([command.name,command.entity_id,areaName.get(command.area_id)||''].join(' ').toLocaleLowerCase('it'))}">
+          <input type="checkbox" data-command value="${escapeText(command.entity_id)}" ${commandSet.has(command.entity_id)?'checked':''}>
+          <span><strong>${escapeText(command.name)}</strong><br>
+          <span class="muted">${escapeText(areaName.get(command.area_id)||'Altre aree')} · ${escapeText(command.entity_id)}</span></span>
+        </label>`).join('')}
+      </div>
+      ${this._commands.length?'':'<p class="muted">Nessun pulsante button o input_button disponibile in CL Control.</p>'}
+      <p class="muted">Per sicurezza i comandi non vengono assegnati automaticamente selezionando
+      un'intera area o un sistema.</p>
       <p class="muted">Aree + sistemi selezionati = accesso ai dispositivi di quei sistemi nelle aree selezionate.
       Solo aree = dispositivi ordinari di quelle aree. Solo sistemi = dispositivi del sistema in tutte le aree.
       Energia è globale e richiede una selezione esplicita, anche se sono selezionate aree.
-      Sicurezza, serrature e comandi speciali sono esclusi da questa prima beta.</p>
+      Sicurezza e serrature restano escluse; i soli pulsanti esplicitamente selezionati possono comparire.</p>
       ${this._error?`<p class="error">${escapeText(this._error)}</p>`:''}
       ${this._success?`<p class="ok">${escapeText(this._success)}</p>`:''}
       <div class="actions"><button id="saveUsers" ${this._busy?'disabled':''}>SALVA AUTORIZZAZIONI</button></div>
     </ha-card>`;
     this.shadowRoot.querySelector('#refreshUsers')?.addEventListener('click',()=>this._load());
     this.shadowRoot.querySelector('#saveUsers')?.addEventListener('click',()=>this._save());
+    this.shadowRoot.querySelector('#commandSearch')?.addEventListener('input',event=>{
+      const query=event.target.value.trim().toLocaleLowerCase('it');
+      this.shadowRoot.querySelectorAll('[data-command-label]').forEach(row=>{
+        row.hidden=Boolean(query)&&!String(row.dataset.commandLabel||'').includes(query);
+      });
+    });
     this.shadowRoot.querySelector('#userSelect')?.addEventListener('change',event=>{
       this._collect();this._selected=event.target.value;this._success='';this._render();
     });
