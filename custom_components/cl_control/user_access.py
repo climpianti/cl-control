@@ -1,32 +1,34 @@
-"""CL Control dashboard personalization for Home Assistant users.
+"""CL Control user-specific dashboard projections and scope rules.
 
-Important: This policy limits the CL Control dashboard and its own APIs. It does
-NOT restrict Home Assistant's native state, service or WebSocket permissions.
+These profiles limit CL Control's own interface and WebSocket commands only.
+They do not change native Home Assistant permissions or protect native HA APIs.
 """
 from __future__ import annotations
 
 from copy import deepcopy
 from typing import Any
 
-SYSTEMS = ("lights", "covers", "climate", "media", "cameras", "energy", "security")
+SYSTEMS = ("lights", "covers", "climate", "media", "cameras", "energy",
+           "security", "outlets", "switches", "fans", "locks", "valves",
+           "modes", "commands", "sirens")
 MAX_PROFILES = 100
 MAX_AREAS = 80
 
 
 def normalize_user_access(raw: Any) -> dict[str, Any]:
-    """Bound and normalize stored profiles; invalid fields fail closed."""
+    """Normalize invalid persisted data into conservative bounded profiles."""
     raw = raw if isinstance(raw, dict) else {}
     stored = raw.get("profiles")
     profiles: dict[str, dict[str, list[str]]] = {}
     if isinstance(stored, dict):
-        for user_id, item in list(stored.items())[:MAX_PROFILES]:
-            if not isinstance(user_id, str) or not 1 <= len(user_id) <= 128:
+        for uid, item in list(stored.items())[:MAX_PROFILES]:
+            if not isinstance(uid, str) or not 1 <= len(uid) <= 128:
                 continue
             if not isinstance(item, dict):
                 continue
             areas = item.get("areas", [])
             systems = item.get("systems", [])
-            profiles[user_id] = {
+            profiles[uid] = {
                 "areas": list(dict.fromkeys(
                     value for value in (areas if isinstance(areas, list) else [])
                     if isinstance(value, str) and 1 <= len(value) <= 128
@@ -39,122 +41,157 @@ def normalize_user_access(raw: Any) -> dict[str, Any]:
     return {"enabled": raw.get("enabled") is True, "profiles": profiles}
 
 
-def has_system_access(policy: Any, user_id: str, module: str, *, is_admin: bool = False) -> bool:
-    """Check only CL-Control-owned system actions (not native HA permissions)."""
+def user_scope(policy: Any, user_id: str, *, is_admin: bool = False) -> dict[str, Any] | None:
+    """Return None if unrestricted; an empty scope means no CL grants."""
     if is_admin:
-        return True
+        return None
     policy = normalize_user_access(policy)
     if not policy["enabled"]:
+        return None
+    return policy["profiles"].get(user_id, {"areas": [], "systems": []})
+
+
+def allows(scope: dict[str, Any] | None, module: str, area_id: str = "") -> bool:
+    """A selected area grants devices in that area; a selected system grants
+    all its devices. A selected area AND system yields their intersection.
+    Selecting neither grants nothing. Sensitive systems require explicit grant.
+    """
+    if scope is None:
         return True
-    profile = policy["profiles"].get(user_id)
-    return bool(profile and module in profile["systems"])
+    areas = set(scope.get("areas") or [])
+    systems = set(scope.get("systems") or [])
+    if not areas and not systems:
+        return False
+    if module in {"security", "locks", "sirens", "commands"}:
+        return module in systems and (not areas or area_id in areas)
+    return (not systems or module in systems) and (not areas or area_id in areas)
 
 
-def filter_dashboard_payload(payload: dict[str, Any], policy: Any,
-                             user_id: str, *, is_admin: bool = False) -> dict[str, Any]:
-    """Construct a per-user dashboard response, never mutating cached data."""
-    policy = normalize_user_access(policy)
-    if is_admin or not policy["enabled"]:
+def restricted_dashboard(payload: dict[str, Any], scope: dict[str, Any] | None) -> dict[str, Any]:
+    """Build allowed views from known model entities, never copying hidden cards.
+
+    This avoids leaking hidden card configurations (e.g. power sensors, alarm
+    settings, hidden entities) in the WebSocket response. Energy is a global
+    system and must be explicitly granted; never inferred from an area.
+    """
+    if scope is None:
         return deepcopy(payload)
-    original_model = payload.get("model") or {}
-    original_config = payload.get("config") or {}
-    profile = policy["profiles"].get(user_id, {"areas": [], "systems": []})
-    allowed_area_ids = set(profile["areas"])
-    allowed_system_ids = set(profile["systems"])
+    model = payload.get("model") or {}
+    config = payload.get("config") or {}
+    areas = list(model.get("areas") or [])
+    area_by_id = {a.get("id"): a for a in areas}
+    systems = model.get("modules") or {}
+    selected_areas = set(scope.get("areas") or [])
+    selected_systems = set(scope.get("systems") or [])
+    have_any = bool(selected_areas or selected_systems)
+    # No security/locking controls in the initial beta. These must be
+    # audited independently before allowing them on a limited account.
+    safe = {"lights", "covers", "climate", "media", "cameras",
+            "outlets", "switches", "fans", "valves", "modes"}
+    permitted: list[dict[str, Any]] = []
+    for module in SYSTEMS:
+        if module not in safe:
+            continue
+        data = systems.get(module) or {}
+        for entity in data.get("entities") or []:
+            area_id = str(entity.get("area_id") or "")
+            if not allows(scope, module, area_id):
+                continue
+            eid = str(entity.get("entity_id") or "")
+            if not eid or "." not in eid:
+                continue
+            permitted.append({
+                "entity_id": eid, "name": entity.get("name") or eid,
+                "module": module, "area_id": area_id,
+            })
 
-    areas = [
-        item for item in original_model.get("areas", [])
-        if item.get("id") in allowed_area_ids
-    ]
-    system_modules = original_model.get("modules") or {}
-    allowed_modules = [
-        (module, system_modules[module]) for module in SYSTEMS
-        if module in allowed_system_ids and module in system_modules
-        and system_modules[module].get("count")
-    ]
-    area_paths = {str(item.get("path")) for item in areas}
-    system_paths = {
-        str(item.get("path")) for _, item in allowed_modules if item.get("path")
-    }
-    if "lights" in allowed_system_ids:
-        system_paths.add("light-scenes")
+    def tiles(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [{
+            "type": "tile", "entity": entry["entity_id"],
+            "name": entry["name"],
+            "tap_action": {"action": "more-info"},
+        } for entry in entries]
+
+    def view(path: str, name: str, entries: list[dict[str, Any]]) -> dict[str, Any]:
+        return {
+            "type": "sections", "title": name, "path": path,
+            "subview": path != "home", "back_path": "home",
+            "max_columns": 2, "sections": [{"type": "grid", "cards": [
+                {"type": "heading", "heading": name}, *tiles(entries),
+            ]}],
+        }
 
     links: list[dict[str, Any]] = []
+    views: list[dict[str, Any]] = []
     for area in areas:
+        area_id = str(area.get("id") or "")
+        entries = [e for e in permitted if e["area_id"] == area_id]
+        if not entries:
+            continue
+        path = str(area.get("path") or "")
+        if not path:
+            continue
+        views.append(view(path, str(area.get("name") or area_id), entries))
         links.append({
-            "type": "button",
-            "name": area.get("name") or area.get("id"),
-            "icon": area.get("icon") or "mdi:home-outline",
+            "type": "button", "name": area.get("name") or area_id,
+            "icon": "mdi:home-outline",
             "tap_action": {
-                "action": "navigate",
-                "navigation_path": "/cl-control/" + str(area["path"]),
+                "action": "navigate", "navigation_path": "/cl-control/" + path,
             },
         })
-    for module, data in allowed_modules:
+
+    for module in SYSTEMS:
+        if module not in safe:
+            continue
+        entries = [e for e in permitted if e["module"] == module]
+        if not entries:
+            continue
+        data = systems.get(module) or {}
+        path = str(data.get("path") or module)
+        views.append(view(path, str(data.get("label") or module), entries))
         links.append({
-            "type": "button",
-            "name": data.get("label") or module.title(),
+            "type": "button", "name": data.get("label") or module.title(),
             "icon": data.get("icon") or "mdi:view-grid-outline",
             "tap_action": {
-                "action": "navigate",
-                "navigation_path": "/cl-control/" + str(data["path"]),
+                "action": "navigate", "navigation_path": "/cl-control/" + path,
             },
         })
 
+    # The energy panel is a whole-site aggregate. An area grant alone is
+    # never enough to expose it. It is not safe to filter by room.
+    if "energy" in selected_systems and not selected_areas:
+        for original_view in config.get("views") or []:
+            if original_view.get("path") == "energy":
+                views.append(deepcopy(original_view))
+                links.append({
+                    "type": "button", "name": "Energia", "icon": "mdi:flash",
+                    "tap_action": {"action": "navigate",
+                                   "navigation_path": "/cl-control/energy"},
+                })
+                break
+
+    if not have_any or not links:
+        home_cards = [
+            {"type": "heading", "heading": "Nessun accesso CL Control",
+             "icon": "mdi:lock-outline"},
+            {"type": "markdown",
+             "content": "Contatta l'installatore per attivare aree o sistemi."},
+        ]
+    else:
+        home_cards = [
+            {"type": "heading", "heading": "CL Control · Il tuo accesso"},
+            *links,
+        ]
     home = {
         "type": "sections", "title": "Home", "path": "home",
-        "icon": "mdi:home", "max_columns": 2,
-        "sections": [{
-            "type": "grid",
-            "cards": [
-                {"type": "heading", "heading": "CL Control · Il tuo accesso",
-                 "icon": "mdi:account-check-outline"},
-                *links,
-            ] if links else [
-                {"type": "heading", "heading": "Nessun accesso CL Control",
-                 "icon": "mdi:lock-outline"},
-                {"type": "markdown", "content":
-                 "Contatta l'installatore per attivare aree o sistemi."},
-            ],
-        }],
+        "max_columns": 2,
+        "sections": [{"type": "grid", "cards": home_cards}],
     }
-    selected_views = [home]
-    for view in original_config.get("views", []):
-        path = str(view.get("path") or "")
-        if path not in area_paths and path not in system_paths:
-            continue
-        view_copy = deepcopy(view)
-        # An area grant must not implicitly grant alarm controls. To use
-        # Security, the installer must assign the full security system.
-        if path in area_paths and "security" not in allowed_system_ids:
-            view_copy["sections"] = [
-                section for section in view_copy.get("sections", [])
-                if not any(
-                    card.get("type") == "heading"
-                    and card.get("heading") == "Sicurezza"
-                    for card in section.get("cards", [])
-                )
-            ]
-        selected_views.append(view_copy)
-
-    # Model/diagnostics from the shared builder contain the entire installation.
-    # Return only metadata needed by the restricted dashboard, not hidden entities.
-    minimal_model = {
-        "version": original_model.get("version"),
-        "areas": [{
-            "id": area.get("id"), "name": area.get("name"), "path": area.get("path")
-        } for area in areas],
-        "modules": {
-            module: {
-                "label": data.get("label"), "path": data.get("path"),
-                "count": data.get("count"),
-            } for module, data in allowed_modules
-        },
-    }
+    # Do not expose the cached model, other users, hidden entities, or diagnostics.
     return {
         "schema_version": payload.get("schema_version", 1),
         "revision": payload.get("revision"),
-        "config": {"title": original_config.get("title", "CL Control"), "views": selected_views},
-        "model": minimal_model,
+        "config": {"title": config.get("title", "CL Control"), "views": [home, *views]},
+        "model": {"version": model.get("version")},
         "diagnostics": {},
     }
