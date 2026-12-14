@@ -31,7 +31,8 @@ class CLControlHomeFavoritesCard extends HTMLElement {
       :host{display:block;min-width:0;${NATIVE_GLASS}}
       #title{font-size:19px;font-weight:650;display:none;align-items:center;gap:9px;margin:5px 0 13px;color:var(--primary-text-color,#fff)}
       #title ha-icon{color:#ffcb48;--mdc-icon-size:22px}
-      #cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px}
+      #cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:14px}
+      #cards:empty{display:none}
       @media(max-width:600px){#cards{grid-template-columns:minmax(0,1fr)}}
     </style><div id="title"><ha-icon icon="mdi:star"></ha-icon><span></span></div><div id="cards"></div>`;
   }
