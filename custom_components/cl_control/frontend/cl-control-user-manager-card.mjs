@@ -53,17 +53,23 @@ class CLControlUserManagerCard extends HTMLElement {
     } finally { this._busy = false; this._render(); }
   }
   _current() {
-    return this._policy.profiles?.[this._selected] || {areas:[],systems:[],command_entities:[]};
+    return this._policy.profiles?.[this._selected] || {mode:this._policy.default_access==='full'?'full':'restricted',areas:[],systems:[],command_entities:[]};
   }
   _collect() {
     const profile = this._current();
     if (this._selected) {
       this._policy.profiles = {...(this._policy.profiles || {})};
-      this._policy.profiles[this._selected] = {
-        areas: [...this.shadowRoot.querySelectorAll('[data-area]:checked')].map(x => x.value),
-        systems: [...this.shadowRoot.querySelectorAll('[data-system]:checked')].map(x => x.value),
-        command_entities: [...this.shadowRoot.querySelectorAll('[data-command]:checked')].map(x => x.value),
-      };
+      const mode = this.shadowRoot.querySelector('#accessMode')?.value || (profile.mode==='full'?'full':'restricted');
+      if (mode === 'full') {
+        if (this._policy.default_access === 'full') delete this._policy.profiles[this._selected];
+        else this._policy.profiles[this._selected] = {mode:'full',areas:[],systems:[],command_entities:[]};
+      } else {
+        this._policy.profiles[this._selected] = {
+          areas: [...this.shadowRoot.querySelectorAll('[data-area]:checked')].map(x => x.value),
+          systems: [...this.shadowRoot.querySelectorAll('[data-system]:checked')].map(x => x.value),
+          command_entities: [...this.shadowRoot.querySelectorAll('[data-command]:checked')].map(x => x.value),
+        };
+      }
     }
     const enabled = this.shadowRoot.querySelector('#userManagerEnabled');
     if (enabled) this._policy.enabled = enabled.checked;
@@ -115,6 +121,7 @@ class CLControlUserManagerCard extends HTMLElement {
     }
     const profile=this._current(), areaSet=new Set(profile.areas || []),
       systemSet=new Set(profile.systems || []), commandSet=new Set(profile.command_entities || []);
+    const fullAccess = profile.mode === 'full';
     const areaName = new Map(this._areas.map(area => [
       String(area.area_id || area.id || ''), String(area.name || 'Area')
     ]));
@@ -136,6 +143,13 @@ class CLControlUserManagerCard extends HTMLElement {
         ${this._users.map(user=>`<option value="${escapeText(user.id)}" ${user.id===this._selected?'selected':''}>${escapeText(user.name||user.id)}</option>`).join('')}
       </select>
       ${this._users.length?'':'<p class="muted">Nessun utente standard attivo. Crea un utente in Impostazioni → Persone → Utenti.</p>'}
+      <h3>Modalità di accesso</h3>
+      <select id="accessMode" aria-label="Modalità di accesso" ${this._selected?'':'disabled'}>
+        <option value="full" ${fullAccess?'selected':''}>Accesso completo (predefinito per i nuovi utenti)</option>
+        <option value="restricted" ${!fullAccess?'selected':''}>Accesso personalizzato</option>
+      </select>
+      ${fullAccess?'<p class="muted">Tutte le funzioni CL Control disponibili per un utente standard, anche quelle aggiunte in futuro. Non assegna privilegi amministrativi HA.</p>':'<p class="muted">Seleziona solo le autorizzazioni da concedere. Nessuna selezione significa nessun accesso CL Control.</p>'}
+      <div id="restrictedFields" ${fullAccess?'hidden':''}>
       <h3>Aree autorizzate</h3><div class="grid">
         ${areas.map(area=>`<label class="item"><input type="checkbox" data-area value="${escapeText(area.id)}" ${areaSet.has(area.id)?'checked':''}>${escapeText(area.name)}</label>`).join('')}
       </div>
@@ -160,13 +174,18 @@ class CLControlUserManagerCard extends HTMLElement {
       <p class="muted">Aree + sistemi selezionati = accesso ai dispositivi di quei sistemi nelle aree selezionate.
       Solo aree = dispositivi ordinari di quelle aree. Solo sistemi = dispositivi del sistema in tutte le aree.
       Energia è globale e richiede una selezione esplicita, anche se sono selezionate aree.
-      Sicurezza e serrature restano escluse; i soli pulsanti esplicitamente selezionati possono comparire.</p>
+      Sicurezza e serrature restano escluse dai profili personalizzati; i soli pulsanti esplicitamente selezionati possono comparire.</p>
+      </div>
       ${this._error?`<p class="error">${escapeText(this._error)}</p>`:''}
       ${this._success?`<p class="ok">${escapeText(this._success)}</p>`:''}
       <div class="actions"><button id="saveUsers" ${this._busy?'disabled':''}>SALVA AUTORIZZAZIONI</button></div>
     </ha-card>`;
     this.shadowRoot.querySelector('#refreshUsers')?.addEventListener('click',()=>this._load());
     this.shadowRoot.querySelector('#saveUsers')?.addEventListener('click',()=>this._save());
+    this.shadowRoot.querySelector('#accessMode')?.addEventListener('change',event=>{
+      const fields=this.shadowRoot.querySelector('#restrictedFields');
+      if(fields) fields.hidden=event.target.value==='full';
+    });
     this.shadowRoot.querySelector('#commandSearch')?.addEventListener('input',event=>{
       const query=event.target.value.trim().toLocaleLowerCase('it');
       this.shadowRoot.querySelectorAll('[data-command-label]').forEach(row=>{

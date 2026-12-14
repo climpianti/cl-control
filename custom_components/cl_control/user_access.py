@@ -21,17 +21,21 @@ def normalize_user_access(raw: Any) -> dict[str, Any]:
     """Normalize invalid persisted data into conservative bounded profiles."""
     raw = raw if isinstance(raw, dict) else {}
     stored = raw.get("profiles")
-    profiles: dict[str, dict[str, list[str]]] = {}
+    profiles: dict[str, dict[str, Any]] = {}
+    default_access = "full" if raw.get("default_access") == "full" else "restricted"
+    if isinstance(stored, dict) and len(stored) > MAX_PROFILES:
+        default_access = "restricted"
     if isinstance(stored, dict):
         for uid, item in list(stored.items())[:MAX_PROFILES]:
             if not isinstance(uid, str) or not 1 <= len(uid) <= 128:
                 continue
             if not isinstance(item, dict):
-                continue
+                item = {}
             areas = item.get("areas", [])
             systems = item.get("systems", [])
             commands = item.get("command_entities", [])
             profiles[uid] = {
+                **({"mode": "full"} if item.get("mode") == "full" else {}),
                 "areas": list(dict.fromkeys(
                     value for value in (areas if isinstance(areas, list) else [])
                     if isinstance(value, str) and 1 <= len(value) <= 128
@@ -51,7 +55,28 @@ def normalize_user_access(raw: Any) -> dict[str, Any]:
                     and bool(entity_id.split(".", 1)[1])
                 ))[:MAX_COMMAND_ENTITIES],
             }
-    return {"enabled": raw.get("enabled") is True, "profiles": profiles}
+    return {"enabled": raw.get("enabled") is True, "default_access": default_access,
+            "profiles": profiles}
+
+
+def migrate_default_access(raw: Any, existing_user_ids: list[str]) -> dict[str, Any]:
+    """Preserve pre-existing denied users when adopting the new default.
+
+    This is called once at integration setup, before serving dashboard requests.
+    A legacy disabled policy did not deny anyone and needs no extra profiles.
+    """
+    policy = normalize_user_access(raw)
+    if policy["default_access"] == "full":
+        return policy
+    profiles = policy["profiles"]
+    if policy["enabled"]:
+        missing = {uid for uid in existing_user_ids if uid not in profiles}
+        if len(profiles) + len(missing) > MAX_PROFILES:
+            return policy  # Preserve legacy denial instead of truncating grants.
+        for uid in sorted(missing):
+            profiles[uid] = {"areas": [], "systems": [], "command_entities": []}
+    policy["default_access"] = "full"
+    return policy
 
 
 def user_scope(policy: Any, user_id: str, *, is_admin: bool = False) -> dict[str, Any] | None:
@@ -61,7 +86,12 @@ def user_scope(policy: Any, user_id: str, *, is_admin: bool = False) -> dict[str
     policy = normalize_user_access(policy)
     if not policy["enabled"]:
         return None
-    return policy["profiles"].get(user_id, {"areas": [], "systems": [], "command_entities": []})
+    profile = policy["profiles"].get(user_id)
+    if profile is not None:
+        return None if profile.get("mode") == "full" else profile
+    if user_id and policy["default_access"] == "full":
+        return None
+    return {"areas": [], "systems": [], "command_entities": []}
 
 
 def allows(scope: dict[str, Any] | None, module: str, area_id: str = "") -> bool:

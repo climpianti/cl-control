@@ -1,0 +1,105 @@
+name: Validate CL Control 3.5.3-beta.52 User Manager default full access
+
+on:
+  push:
+    branches:
+      - beta/3.5.3-beta.52
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-candidate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify version and Python syntax
+        run: |
+          python -m compileall -q custom_components/cl_control tests
+          python - <<'PY'
+          from pathlib import Path
+          import json
+          v = "3.5.3-beta.52"
+          assert json.loads(Path("custom_components/cl_control/manifest.json").read_text())["version"] == v
+          assert f'VERSION = "{v}"' in Path("custom_components/cl_control/const.py").read_text()
+          assert f'ASSET_REVISION = "{v}-command-grants"' in Path("custom_components/cl_control/frontend.py").read_text()
+          PY
+      - name: Python offline regressions (including multimedia and system views)
+        run: python tests/run_offline.py
+      - name: Check all JavaScript syntax
+        run: |
+          for file in custom_components/cl_control/frontend/*.mjs; do node --check "$file"; done
+          for file in tests/*.cjs; do node --check "$file"; done
+      - name: Verify command-grants system ordering
+        run: node --test tests/test_active_first.cjs
+      - name: Verify User Manager backend files and test fixtures
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          code=Path("custom_components/cl_control/websocket.py").read_text()
+          assert "cl_control/users/list" in code
+          assert "cl_control/users/set" in code
+          assert "restricted_dashboard" in code
+          assert Path("tests/test_user_manager.py").exists()
+          assert Path("custom_components/cl_control/frontend/cl-control-user-manager-card.mjs").exists()
+          PY
+      - name: Verify scoped command grants and WebSocket routing
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          code=Path("custom_components/cl_control/websocket.py").read_text()
+          commands=Path("custom_components/cl_control/frontend/cl-control-command-glass-card.mjs").read_text()
+          assert "cl_control/users/command/press" in code
+          assert "command_entities" in code
+          assert "check_entity(entity_id, \"control\")" in code
+          assert "use_user_manager_ws" in commands
+          assert Path("tests/test_user_commands.py").exists()
+          PY
+      - name: Verify limited command confirmation and no native fallback
+        run: node --test tests/test_user_command_ui.cjs
+      - name: Verify entity power formatting
+        run: node tests/test_card_power.cjs
+      - name: Install browser test dependencies
+        run: |
+          npm install --no-save playwright@1.62.1 @mdi/js@7.4.47
+          npx playwright install --with-deps chromium
+      - name: "Browser regressions - Alexa, Multimedia, Home, Pro and Installer"
+        run: |
+          node tests/test_media_glass.cjs
+          node tests/test_alexa_media.cjs
+          node tests/test_home_glass.cjs
+          node tests/test_area_pro.cjs
+          node tests/test_light_memories_ui.cjs
+          node tests/test_scenes_guided.cjs
+          node tests/test_switch_glass_power.cjs
+          node tests/test_installer_layout.cjs
+      - name: "Browser regressions - Energy and Security"
+        run: |
+          node tests/test_energy_curves.cjs
+          node tests/test_energy_visual_parity.cjs
+          node tests/test_energy_power_series.cjs
+          node --test tests/test_energy_recorder_failures.cjs
+          node tests/test_energy_missing_data.cjs
+          node tests/test_energy_schematic.cjs
+          node tests/test_security_partitions.cjs
+          node tests/test_security_zones.cjs
+      - name: Build and validate release archive
+        run: python scripts/build_release.py
+      - name: Upload verified zip and preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: cl-control-beta52-verified
+          path: |
+            dist/cl-control-3.5.3-beta.52.zip
+            dist/SHA256SUMS.txt
+            test-artifacts/media-glass-local/*.png
+          if-no-files-found: error
+      - name: Check release notes
+        run: test -s docs/RELEASE_BETA52.md
