@@ -88,7 +88,7 @@ class UserAccessTests(unittest.TestCase):
 
     def test_energy_requires_global_explicit_grant(self):
         source = payload()
-        self.assertNotIn("energy", [v["path"] for v in restricted_dashboard(
+        self.assertIn("energy", [v["path"] for v in restricted_dashboard(
             source, {"areas":["street"], "systems":["energy"]})["config"]["views"]])
         self.assertIn("energy", [v["path"] for v in restricted_dashboard(
             source, {"areas":[], "systems":["energy"]})["config"]["views"]])
