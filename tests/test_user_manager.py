@@ -103,7 +103,7 @@ class UserAccessTests(unittest.TestCase):
             payload(), {"areas": ["street"], "systems": ["lights", "energy"]}
         )
         self.assertIn("light.street", str(output))
-        self.assertNotIn("'path': 'energy'", str(output))
+        self.assertIn("'path': 'energy'", str(output))
         self.assertNotIn("light.bedroom", str(output))
 
     def test_security_and_lock_domains_not_released_in_first_beta(self):
