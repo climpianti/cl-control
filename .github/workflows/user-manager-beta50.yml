@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   verify:
@@ -62,3 +62,18 @@ jobs:
             dist/cl-control-3.5.3-beta.50.zip
             dist/SHA256SUMS.txt
           if-no-files-found: error
+      - name: Publish beta.50 experimental prerelease after validation
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v3.5.3-beta.50 >/dev/null 2>&1; then
+            echo "Release already exists - not replacing published assets"
+            exit 0
+          fi
+          gh release create v3.5.3-beta.50 \
+            dist/cl-control-3.5.3-beta.50.zip dist/SHA256SUMS.txt \
+            --target "$GITHUB_SHA" \
+            --title "CL Control 3.5.3-beta.50 - User Manager (sperimentale)" \
+            --prerelease \
+            --notes-file docs/RELEASE_BETA50.md
