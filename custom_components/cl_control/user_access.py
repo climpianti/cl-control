@@ -119,6 +119,8 @@ def restricted_dashboard(payload: dict[str, Any], scope: dict[str, Any] | None) 
     """
     if scope is None:
         return deepcopy(payload)
+    from .dashboard_native import (AREA_MODULE_LABELS, _branding_section,
+                                  _entity_card, _system_summary_card, _navigation_shortcut, _welcome_section)
     model = payload.get("model") or {}
     config = payload.get("config") or {}
     areas = list(model.get("areas") or [])
@@ -146,6 +148,7 @@ def restricted_dashboard(payload: dict[str, Any], scope: dict[str, Any] | None) 
             permitted.append({
                 "entity_id": eid, "name": entity.get("name") or eid,
                 "module": module, "area_id": area_id,
+                "domain": eid.split(".", 1)[0], "icon": entity.get("icon") or "",
             })
 
     # Only entries that the full dashboard already discovered as commands
@@ -158,39 +161,75 @@ def restricted_dashboard(payload: dict[str, Any], scope: dict[str, Any] | None) 
                 "entity_id": entity_id, "name": entity.get("name") or entity_id,
                 "module": "commands",
                 "area_id": str(entity.get("area_id") or ""),
+                "domain": entity_id.split(".", 1)[0], "icon": entity.get("icon") or "",
             })
 
-    def tiles(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    # Reuse the original CL renderers, but only with the explicit projection
+    # above. Never pass the full entity descriptors (remote, Alexa, sensors,
+    # group targets) or native HA area cards that discover other entities.
+    branding = model.get("branding") or {}
+    site = model.get("site") or {}
+    presentation = {
+        "branding": {"brand_name": branding.get("brand_name") or "CL Control",
+                     "logo_url": branding.get("logo_url") or ""},
+        "site": {"site_name": site.get("site_name") or "Impianto"},
+    }
+
+    def surface(card):
+        if card.get("type") in {"tile", "picture-entity", "shortcut", "button"}:
+            return {"type": "custom:cl-control-home-surface", "card": card,
+                    "grid_options": {**card.get("grid_options", {}), "rows": "auto"}}
+        return card
+
+    def tiles(entries):
         cards = []
         for entry in entries:
+            card = _entity_card(entry)
             if entry["module"] == "commands":
-                # Never expose a bare native button card: use the per-user
-                # command WebSocket with an exact-ID ACL and confirmation.
-                cards.append({
-                    "type": "custom:cl-control-command-glass-card",
-                    "entity": entry["entity_id"], "name": entry["name"],
-                    "require_confirmation": True,
-                    "use_user_manager_ws": True,
-                })
-            else:
-                cards.append({
-                    "type": "tile", "entity": entry["entity_id"],
-                    "name": entry["name"],
-                    "tap_action": {"action": "more-info"},
-                })
+                card.update(require_confirmation=True, use_user_manager_ws=True)
+            if entry["module"] == "lights":
+                card["restricted_profile"] = True
+            cards.append(surface(card))
         return cards
 
-    def view(path: str, name: str, entries: list[dict[str, Any]]) -> dict[str, Any]:
-        return {
-            "type": "sections", "title": name, "path": path,
-            "subview": path != "home", "back_path": "home",
-            "max_columns": 2, "sections": [{"type": "grid", "cards": [
-                {"type": "heading", "heading": name}, *tiles(entries),
-            ]}],
-        }
+    def heading(name):
+        return {"type": "heading", "heading": name,
+                "grid_options": {"columns": "full", "rows": "auto"}}
 
-    links: list[dict[str, Any]] = []
-    views: list[dict[str, Any]] = []
+    def view(path, name, entries, module=None):
+        sections = [_branding_section(presentation, name, column_span=3)]
+        if module in {"lights", "covers", "climate", "media"}:
+            groups = []
+            for area in areas:
+                items = [e for e in entries if e["area_id"] == str(area.get("id") or "")]
+                if items:
+                    groups.append({"name": area.get("name") or area["id"],
+                                   "icon": AREA_MODULE_LABELS[module][1],
+                                   "entities": tiles(items)})
+            known = {str(area.get("id") or "") for area in areas}
+            other = [e for e in entries if e["area_id"] not in known]
+            if other:
+                groups.append({"name": "Altri dispositivi",
+                               "icon": AREA_MODULE_LABELS[module][1],
+                               "entities": tiles(other)})
+            sections.append({"type": "grid", "column_span": 3, "cards": [{
+                "type": "custom:cl-control-entity-search-card", "module": module,
+                "groups": groups, "grid_options": {"columns": "full", "rows": "auto"},
+            }]})
+        else:
+            for kind in SYSTEMS:
+                items = [e for e in entries if e["module"] == kind]
+                if items:
+                    label = AREA_MODULE_LABELS.get(kind, (name, ""))[0]
+                    sections.append({"type": "grid", "cards": [heading(label), *tiles(items)]})
+        return {"type": "sections", "title": name, "path": path,
+                "subview": True, "visible": False, "back_path": "home",
+                "max_columns": 3, "sections": sections}
+
+    area_links = []
+    floor_groups = {}
+    system_links = []
+    views = []
     for area in areas:
         area_id = str(area.get("id") or "")
         entries = [e for e in permitted if e["area_id"] == area_id]
@@ -199,14 +238,19 @@ def restricted_dashboard(payload: dict[str, Any], scope: dict[str, Any] | None) 
         path = str(area.get("path") or "")
         if not path:
             continue
-        views.append(view(path, str(area.get("name") or area_id), entries))
-        links.append({
-            "type": "button", "name": area.get("name") or area_id,
-            "icon": "mdi:home-outline",
-            "tap_action": {
-                "action": "navigate", "navigation_path": "/cl-control/" + path,
-            },
-        })
+        name = str(area.get("name") or area_id)
+        views.append(view(path, name, entries))
+        # Explicit telemetry only: this card does not discover other area entities.
+        area_card = {"type": "custom:cl-control-area-pro-card",
+                           "area": area_id, "name": name,
+                           "icon": area.get("icon") or "mdi:home-outline",
+                           "picture": area.get("picture") if area.get("show_picture", True) else "",
+                           "navigation_path": path, "telemetry": {},
+                           "grid_options": {"columns": 6, "rows": "auto"}}
+        floor_id = str(area.get("floor_id") or "")
+        floor = floor_groups.setdefault(floor_id, {"name": str(area.get("floor_name") or "Altre aree"),
+            "order": area.get("floor_order") or 0, "cards": []})
+        floor["cards"].append(area_card)
 
     for module in SYSTEMS:
         if module not in safe and module != "commands":
@@ -216,14 +260,15 @@ def restricted_dashboard(payload: dict[str, Any], scope: dict[str, Any] | None) 
             continue
         data = systems.get(module) or {}
         path = str(data.get("path") or module)
-        views.append(view(path, str(data.get("label") or module), entries))
-        links.append({
-            "type": "button", "name": data.get("label") or module.title(),
-            "icon": data.get("icon") or "mdi:view-grid-outline",
-            "tap_action": {
-                "action": "navigate", "navigation_path": "/cl-control/" + path,
-            },
-        })
+        label, icon = AREA_MODULE_LABELS.get(module, (module.title(), "mdi:view-grid-outline"))
+        name = str(data.get("label") or label)
+        views.append(view(path, name, entries, module))
+        if module in {"lights", "covers", "climate", "media", "cameras"}:
+            system_links.append(_system_summary_card(presentation, module, {
+                "entities": entries, "label": name, "icon": data.get("icon") or icon,
+                "path": path}))
+        else:
+            system_links.append(surface(_navigation_shortcut(name=name, icon=data.get("icon") or icon, path=path)))
 
     # The energy panel is a whole-site aggregate. An area grant alone is
     # never enough to expose it. It is not safe to filter by room.
@@ -231,30 +276,36 @@ def restricted_dashboard(payload: dict[str, Any], scope: dict[str, Any] | None) 
         for original_view in config.get("views") or []:
             if original_view.get("path") == "energy":
                 views.append(deepcopy(original_view))
-                links.append({
-                    "type": "button", "name": "Energia", "icon": "mdi:flash",
-                    "tap_action": {"action": "navigate",
-                                   "navigation_path": "/cl-control/energy"},
-                })
+                system_links.append(surface(_navigation_shortcut(
+                    name="Energia", icon="mdi:lightning-bolt", path="energy")))
                 break
 
-    if not have_any or not links:
-        home_cards = [
-            {"type": "heading", "heading": "Nessun accesso CL Control",
-             "icon": "mdi:lock-outline"},
-            {"type": "markdown",
-             "content": "Contatta l'installatore per attivare aree o sistemi."},
-        ]
+    for floor_id, floor in sorted(floor_groups.items(), key=lambda pair: (not bool(pair[0]), pair[1]["order"], pair[1]["name"].casefold())):
+        if floor_id or len(floor_groups) > 1:
+            area_links.append(heading(floor["name"]))
+        area_links.extend(floor["cards"])
+    home_sections = [_branding_section(presentation, "home", column_span=3)]
+    welcome = model.get("welcome") or {}
+    presentation["welcome"] = {"mode": welcome.get("mode") or "compact", "secondary_mode": "auto"}
+    welcome_section = _welcome_section(presentation, column_span=3)
+    if welcome_section is not None and (area_links or system_links):
+        home_sections.append(welcome_section)
+    if not have_any or not (area_links or system_links):
+        home_sections.append({"type": "grid", "column_span": 3, "cards": [
+            heading("Nessun accesso CL Control"),
+            {"type": "markdown", "content": "Contatta l'installatore per attivare aree o sistemi."},
+        ]})
     else:
-        home_cards = [
-            {"type": "heading", "heading": "CL Control · Il tuo accesso"},
-            *links,
-        ]
-    home = {
-        "type": "sections", "title": "Home", "path": "home",
-        "max_columns": 2,
-        "sections": [{"type": "grid", "cards": home_cards}],
-    }
+        groups = {"systems": ("Sistemi", system_links), "areas": ("Aree", area_links)}
+        order = list(dict.fromkeys([k for k in model.get("home_section_order", []) if k in groups]
+                                  + ["systems", "areas"]))
+        for key in order:
+            label, cards = groups[key]
+            if cards:
+                home_sections.append({"type": "grid", "column_span": 3,
+                                      "cards": [heading(label), *cards]})
+    home = {"type": "sections", "title": "Home", "path": "home",
+            "max_columns": 3, "sections": home_sections}
     # Do not expose the cached model, other users, hidden entities, or diagnostics.
     return {
         "schema_version": payload.get("schema_version", 1),
