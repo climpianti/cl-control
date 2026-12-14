@@ -26,6 +26,7 @@ REQUIRED_ASSETS = (
     "cl-control-header-card.mjs",
     "cl-control-entity-search-card.mjs",
     "cl-control-installer-card.mjs",
+    "cl-control-user-manager-card.mjs",
     "cl-control-discovery-card.mjs",
     "cl-control-modbus-card.mjs",
     "cl-control-assistance-card.mjs",
@@ -56,7 +57,7 @@ REQUIRED_ASSETS = (
     "apple-touch-icon.png",
 )
 LEGACY_ASSET_ROOT = "/local/cl_control/"
-ASSET_REVISION = "3.5.3-beta.49-active-first"
+ASSET_REVISION = "3.5.3-beta.50-user-manager"
 
 
 def static_url(version: str) -> str:

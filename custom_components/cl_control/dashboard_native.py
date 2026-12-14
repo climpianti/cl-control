@@ -1988,6 +1988,10 @@ def build_native_lovelace(model: dict[str, Any]) -> dict[str, Any]:
                                 "grid_options": {"columns": "full", "rows": "auto"},
                             },
                             {
+                                "type": "custom:cl-control-user-manager-card",
+                                "grid_options": {"columns": "full", "rows": "auto"},
+                            },
+                            {
                                 "type": "custom:cl-control-discovery-card",
                                 "grid_options": {"columns": "full", "rows": "auto"},
                             },
