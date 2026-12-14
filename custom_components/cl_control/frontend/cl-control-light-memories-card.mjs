@@ -523,6 +523,7 @@ export class CLLightMemoriesCard extends HTMLElement {
       .light-card .identity small{color:var(--muted);font-size:13px}
       .light-card button{min-height:44px;touch-action:manipulation}
       .light-card .star{min-width:44px}
+      .light-card #homeFavorite[hidden],.light-card #presetPanel[hidden]{display:none!important}
       .light-card .power{height:44px;min-height:44px;align-items:center;background:#ffffff20}
       .light-card .power[aria-checked=true]{background:linear-gradient(135deg,#39adff,#9b83ff,#bd65f3);box-shadow:0 0 12px #9577ff44}
       .light-card .rail{border-color:#ffffff18;background:#ffffff08;border-radius:15px}
