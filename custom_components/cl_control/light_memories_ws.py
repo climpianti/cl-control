@@ -7,7 +7,8 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.exceptions import HomeAssistantError
 
-from .const import DOMAIN, DATA_LIGHT_MEMORIES
+from .const import DOMAIN, DATA_LIGHT_MEMORIES, DATA_RUNTIME
+from .user_access import user_scope
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -17,6 +18,15 @@ def register_light_memory_commands(hass):
         user = connection.user
         if user is None or not user.is_active:
             connection.send_error(msg["id"], "unauthorized", "Accesso non autorizzato")
+            return
+        if user_scope(
+            hass.data[DOMAIN].get(DATA_RUNTIME, {}).get("user_access"),
+            str(user.id), is_admin=bool(user.is_admin)
+        ) is not None:
+            connection.send_error(
+                msg["id"], "unauthorized",
+                "Scenari CL Control non autorizzati con questo profilo"
+            )
             return
         library = hass.data[DOMAIN].get(DATA_LIGHT_MEMORIES)
         if library is None:
