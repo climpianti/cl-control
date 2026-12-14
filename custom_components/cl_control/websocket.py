@@ -310,6 +310,10 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
     async def ws_set_favorites(hass, connection, msg):
         if access_scope(connection) is not None:
             connection.send_error(msg["id"], "unauthorized",
+                                  "Operazione riservata agli utenti CL Control non limitati")
+            return
+        if access_scope(connection) is not None:
+            connection.send_error(msg["id"], "unauthorized",
                                   "Funzione non disponibile nel profilo CL limitato")
             return
         data = _data(hass)
@@ -330,6 +334,10 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
     )
     @websocket_api.async_response
     async def ws_toggle_favorite(hass, connection, msg):
+        if access_scope(connection) is not None:
+            connection.send_error(msg["id"], "unauthorized",
+                                  "Operazione riservata agli utenti CL Control non limitati")
+            return
         if access_scope(connection) is not None:
             connection.send_error(msg["id"], "unauthorized",
                                   "Funzione non disponibile nel profilo CL limitato")
@@ -489,6 +497,10 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
     async def ws_prepare_assistance(hass, connection, msg):
         if access_scope(connection) is not None:
             connection.send_error(msg["id"], "unauthorized",
+                                  "Operazione riservata agli utenti CL Control non limitati")
+            return
+        if access_scope(connection) is not None:
+            connection.send_error(msg["id"], "unauthorized",
                                   "Funzione non disponibile nel profilo CL limitato")
             return
         data = _data(hass)
@@ -595,6 +607,10 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
     )
     @websocket_api.async_response
     async def ws_assistance_ai_message(hass, connection, msg):
+        if access_scope(connection) is not None:
+            connection.send_error(msg["id"], "unauthorized",
+                                  "Operazione riservata agli utenti CL Control non limitati")
+            return
         if access_scope(connection) is not None:
             connection.send_error(msg["id"], "unauthorized",
                                   "Funzione non disponibile nel profilo CL limitato")
@@ -713,6 +729,10 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
     async def ws_alarm_command(hass, connection, msg):
         if access_scope(connection) is not None:
             connection.send_error(msg["id"], "unauthorized",
+                                  "Operazione riservata agli utenti CL Control non limitati")
+            return
+        if access_scope(connection) is not None:
+            connection.send_error(msg["id"], "unauthorized",
                                   "Funzione non disponibile nel profilo CL limitato")
             return
         if not await _validate_security_pin(hass, connection, msg):
@@ -755,6 +775,10 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
     )
     @websocket_api.async_response
     async def ws_partition_command(hass, connection, msg):
+        if access_scope(connection) is not None:
+            connection.send_error(msg["id"], "unauthorized",
+                                  "Operazione riservata agli utenti CL Control non limitati")
+            return
         if access_scope(connection) is not None:
             connection.send_error(msg["id"], "unauthorized",
                                   "Funzione non disponibile nel profilo CL limitato")
@@ -828,6 +852,10 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
     )
     @websocket_api.async_response
     async def ws_zone_exclusion(hass, connection, msg):
+        if access_scope(connection) is not None:
+            connection.send_error(msg["id"], "unauthorized",
+                                  "Operazione riservata agli utenti CL Control non limitati")
+            return
         if access_scope(connection) is not None:
             connection.send_error(msg["id"], "unauthorized",
                                   "Funzione non disponibile nel profilo CL limitato")
