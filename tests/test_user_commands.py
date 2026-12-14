@@ -78,7 +78,8 @@ class UserCommandAccessTests(unittest.TestCase):
         self.assertNotIn("do_not_disclose", str(result))
         self.assertEqual([x["path"] for x in result["config"]["views"]],
                          ["home", "area-street", "commands"])
-        area_cards = result["config"]["views"][1]["sections"][0]["cards"]
+        area_cards = [card for section in result["config"]["views"][1]["sections"]
+                      for card in section["cards"]]
         command_card = next(x for x in area_cards if x.get("entity"))
         self.assertEqual(command_card["type"], "custom:cl-control-command-glass-card")
         self.assertTrue(command_card["require_confirmation"])
