@@ -90,21 +90,27 @@ class CLControlUserManagerCard extends HTMLElement {
   _render() {
     if (!this.shadowRoot) return;
     const css = `<style>
-      :host{display:block;color:var(--primary-text-color,#fff)}
-      ha-card{padding:18px;border-radius:22px;${GLASS_SURFACE}}
+      :host{display:block;min-width:0;color:#f5f7fc;--primary-text-color:#f5f7fc;--secondary-text-color:#c5d6e8}
+      ha-card{padding:18px;border-radius:22px;color:#f5f7fc;${GLASS_SURFACE}}
+      *,*::before,*::after{box-sizing:border-box}
+      h2,h3,label,p,.item{color:#f5f7fc}
       h2{margin:0 0 8px;font-size:21px}
-      .muted{opacity:.75;font-size:13px;line-height:1.55}
-      .row{display:flex;align-items:center;justify-content:space-between;gap:12px}
-      .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+      .muted{color:#c5d6e8;opacity:1;font-size:13px;line-height:1.55;overflow-wrap:anywhere}
+      .row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+      .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
       .item{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid #6b8eb34a;border-radius:12px}
-      input[type=checkbox]{width:19px;height:19px;accent-color:#58b7ff}
-      select{width:100%;margin:12px 0;padding:12px;color:var(--primary-text-color,#fff);background:var(--card-background-color,#17253a);border:1px solid #669ac565;border-radius:12px}
+      input[type=checkbox]{width:19px;height:19px;flex:0 0 19px;accent-color:#58b7ff}
+      .item span{min-width:0;overflow-wrap:anywhere}
+      select,#commandSearch{width:100%;min-width:0;max-width:100%;padding:12px;color:#f5f7fc;background:#17253a;border:1px solid #669ac5;border-radius:12px;color-scheme:dark;font:inherit}
+      select{margin:12px 0} #commandSearch{margin-bottom:10px}
+      #commandSearch::placeholder{color:#c5d6e8;opacity:1}
+      select:focus-visible,#commandSearch:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid #91d4ff;outline-offset:2px}
       button{border:1px solid #7098bd60;border-radius:12px;padding:12px 18px;cursor:pointer;background:#265782;color:#fff;font-weight:600}
       button:disabled{opacity:.45}
-      button.secondary{background:transparent}
+      button.secondary{background:#15263b;color:#f5f7fc}
       .actions{display:flex;gap:10px;justify-content:flex-end;margin-top:18px}
       h3{margin:18px 0 10px;font-size:15px}
-      .warn{padding:10px;border:1px solid #d6aa5580;border-radius:11px;background:#ad8e3b18;font-size:13px}
+      .warn{padding:10px;border:1px solid #d6aa55;border-radius:11px;background:#352d20;color:#fff0d3;font-size:13px;line-height:1.55}
       .error{color:#ffb6b6}
       .ok{color:#a7e8ba}
     </style>`;
@@ -160,7 +166,7 @@ class CLControlUserManagerCard extends HTMLElement {
       <p class="muted">Seleziona solo i pulsanti necessari, ad esempio Apertura Scala.
       Questa autorizzazione è indipendente dalle aree e dagli altri sistemi. Ogni pressione
       richiede conferma ed è verificata dal backend di CL Control.</p>
-      <input id="commandSearch" type="search" placeholder="Cerca pulsante o area…" aria-label="Cerca pulsante" style="width:100%;margin-bottom:10px;padding:12px;border:1px solid #669ac565;border-radius:12px;background:var(--card-background-color,#17253a);color:var(--primary-text-color,#fff)">
+      <input id="commandSearch" type="search" placeholder="Cerca pulsante o area…" aria-label="Cerca pulsante" >
       <div class="grid" id="commandList">
         ${this._commands.map(command=>`<label class="item" data-command-label="${escapeText([command.name,command.entity_id,areaName.get(command.area_id)||''].join(' ').toLocaleLowerCase('it'))}">
           <input type="checkbox" data-command value="${escapeText(command.entity_id)}" ${commandSet.has(command.entity_id)?'checked':''}>
