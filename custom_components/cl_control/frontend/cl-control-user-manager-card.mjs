@@ -137,7 +137,7 @@ class CLControlUserManagerCard extends HTMLElement {
       </div>
       <p class="muted">Aree + sistemi selezionati = accesso ai dispositivi di quei sistemi nelle aree selezionate.
       Solo aree = dispositivi ordinari di quelle aree. Solo sistemi = dispositivi del sistema in tutte le aree.
-      Energia è globale e richiede una selezione esplicita, senza filtro per stanza.
+      Energia è globale e richiede una selezione esplicita, anche se sono selezionate aree.
       Sicurezza, serrature e comandi speciali sono esclusi da questa prima beta.</p>
       ${this._error?`<p class="error">${escapeText(this._error)}</p>`:''}
       ${this._success?`<p class="ok">${escapeText(this._success)}</p>`:''}
