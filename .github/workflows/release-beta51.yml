@@ -48,7 +48,7 @@ jobs:
           assert "cl_control/users/set" in code
           assert "restricted_dashboard" in code
           assert Path("tests/test_user_manager.py").exists()
-          assert Path("custom_components/cl_control/frontend/cl-control-command-grants-card.mjs").exists()
+          assert Path("custom_components/cl_control/frontend/cl-control-user-manager-card.mjs").exists()
           PY
       - name: Verify scoped command grants and WebSocket routing
         run: |
