@@ -6,6 +6,7 @@ from custom_components.cl_control.user_access import (
     normalize_user_access, user_scope, restricted_dashboard,
     MAX_COMMAND_ENTITIES,
 )
+from custom_components.cl_control.dashboard_native import build_dashboard_model, build_native_lovelace
 
 
 def sample_payload():
@@ -42,6 +43,31 @@ def sample_payload():
 
 
 class UserCommandAccessTests(unittest.TestCase):
+    def test_real_model_indexes_area_only_buttons_without_public_module_view(self):
+        model = build_dashboard_model(
+            registry_entities=[
+                {"entity_id": "input_button.apertura_scala",
+                 "domain": "input_button", "name": "Apertura Scala",
+                 "area_id": "street"},
+                {"entity_id": "button.apri_cancello",
+                 "domain": "button", "name": "Cancello",
+                 "area_id": "street"},
+                {"entity_id": "button.hidden",
+                 "domain": "button", "name": "Nascosto",
+                 "area_id": "street", "disabled": True},
+            ],
+            areas=[{"id": "street", "name": "Strada"}],
+            runtime={}, site={}, branding={}, version="test", revision=1,
+        )
+        self.assertEqual(
+            {entity["entity_id"] for entity in model["modules"]["commands"]["entities"]},
+            {"input_button.apertura_scala", "button.apri_cancello"},
+        )
+        self.assertEqual(model["modules"]["commands"]["count"], 2)
+        admin_views = {view["path"] for view in build_native_lovelace(model)["views"]}
+        self.assertNotIn("commands", admin_views)
+        self.assertIn("area-street", admin_views)
+
     def test_selected_button_only_is_visible_and_confirmed(self):
         scope = {"areas": [], "systems": [],
                  "command_entities": ["input_button.apertura_scala"]}
