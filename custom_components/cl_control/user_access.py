@@ -79,7 +79,6 @@ def restricted_dashboard(payload: dict[str, Any], scope: dict[str, Any] | None) 
     model = payload.get("model") or {}
     config = payload.get("config") or {}
     areas = list(model.get("areas") or [])
-    area_by_id = {a.get("id"): a for a in areas}
     systems = model.get("modules") or {}
     selected_areas = set(scope.get("areas") or [])
     selected_systems = set(scope.get("systems") or [])
@@ -159,7 +158,7 @@ def restricted_dashboard(payload: dict[str, Any], scope: dict[str, Any] | None) 
 
     # The energy panel is a whole-site aggregate. An area grant alone is
     # never enough to expose it. It is not safe to filter by room.
-    if "energy" in selected_systems and not selected_areas:
+    if "energy" in selected_systems:
         for original_view in config.get("views") or []:
             if original_view.get("path") == "energy":
                 views.append(deepcopy(original_view))
