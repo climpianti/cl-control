@@ -932,6 +932,25 @@ def build_dashboard_model(
             "count": len(module_entities),
         }
 
+    # Commands are area-only in the standard dashboard, so they are absent
+    # from MODULE_LABELS. Keep a server-side index of all displayable
+    # button/input_button entities for User Manager's exact-ID ACL.
+    # This does NOT create a top-level Commands system for regular users.
+    command_label, command_icon = AREA_ONLY_MODULES["commands"]
+    command_entities = [
+        item for item in visible_entities
+        if item.get("module") == "commands"
+        and item.get("domain") in {"button", "input_button"}
+    ]
+    modules["commands"] = {
+        "id": "commands",
+        "label": command_label,
+        "icon": command_icon,
+        "path": "commands",
+        "entities": command_entities,
+        "count": len(command_entities),
+    }
+
     assets = branding.get("assets") if isinstance(branding.get("assets"), dict) else {}
     logo_url = str(assets.get("logo") or "")
     site_name = str(
