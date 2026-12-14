@@ -1539,9 +1539,11 @@ def build_native_lovelace(model: dict[str, Any]) -> dict[str, Any]:
     if welcome_section is not None:
         sections.append(welcome_section)
 
+    # Full-width Home groups avoid a vacant column beside tall area lists.
     # Always mount live favorites; changes become visible without regenerating Lovelace.
     sections.append({
         "type": "grid",
+        "column_span": 3,
         "cards": [{"type": "custom:cl-control-home-favorites-card",
                    "grid_options": {"columns": "full", "rows": "auto"}}],
     })
@@ -1592,7 +1594,8 @@ def build_native_lovelace(model: dict[str, Any]) -> dict[str, Any]:
                 if only_unassigned
                 else str(group.get("icon") or "mdi:home-floor-1")
             )
-            area_cards.append(_heading(heading_name, heading_icon))
+            area_cards.append({**_heading(heading_name, heading_icon),
+                               "grid_options": {"columns": "full", "rows": "auto"}})
             for area in group["areas"]:
                 if area["native"]:
                     use_picture = bool(area.get("picture")) and area.get("show_picture", True)
@@ -1627,6 +1630,7 @@ def build_native_lovelace(model: dict[str, Any]) -> dict[str, Any]:
                         "name": area["name"],
                         "display_type": "picture" if use_picture else "compact",
                         "navigation_path": area["path"],
+                        "grid_options": {"columns": 6, "rows": "auto"},
                     }
                     profile_rank = LEVEL_RANK.get(str(model.get("profile") or "standard"), 1)
                     if profile_rank >= LEVEL_RANK["standard"]:
@@ -1661,7 +1665,7 @@ def build_native_lovelace(model: dict[str, Any]) -> dict[str, Any]:
                             path=area["path"],
                         )
                     )
-        home_content_sections["areas"] = {"type": "grid", "cards": area_cards}
+        home_content_sections["areas"] = {"type": "grid", "column_span": 3, "cards": area_cards}
 
     home_order = {
         str(value): index for index, value in enumerate(model.get("home_order") or [])
@@ -1676,7 +1680,8 @@ def build_native_lovelace(model: dict[str, Any]) -> dict[str, Any]:
             default_system_order.index(module),
         )
     )
-    system_cards = [_heading("Sistemi", "mdi:view-grid-outline")]
+    system_cards = [{**_heading("Sistemi", "mdi:view-grid-outline"),
+                     "grid_options": {"columns": "full", "rows": "auto"}}]
     for module in visible_systems:
         system_cards.append(_system_summary_card(model, module, model["modules"][module]))
     if model["modules"]["lights"]["count"]:
@@ -1690,7 +1695,7 @@ def build_native_lovelace(model: dict[str, Any]) -> dict[str, Any]:
             )
         )
     if len(system_cards) > 1:
-        home_content_sections["systems"] = {"type": "grid", "cards": system_cards}
+        home_content_sections["systems"] = {"type": "grid", "column_span": 3, "cards": system_cards}
 
     visible_cl_modules = [
         module
@@ -1706,7 +1711,8 @@ def build_native_lovelace(model: dict[str, Any]) -> dict[str, Any]:
             str(module.get("customer_label") or module.get("display_name") or "").casefold(),
         )
     )
-    cl_system_cards = [_heading("Sistemi CL", "mdi:apps")]
+    cl_system_cards = [{**_heading("Sistemi CL", "mdi:apps"),
+                        "grid_options": {"columns": "full", "rows": "auto"}}]
     admin_users = [
         str(user_id) for user_id in model.get("admin_user_ids") or []
         if str(user_id)
@@ -1734,7 +1740,7 @@ def build_native_lovelace(model: dict[str, Any]) -> dict[str, Any]:
             ]
         cl_system_cards.append(shortcut)
     if len(cl_system_cards) > 1:
-        home_content_sections["cl_systems"] = {"type": "grid", "cards": cl_system_cards}
+        home_content_sections["cl_systems"] = {"type": "grid", "column_span": 3, "cards": cl_system_cards}
 
     default_home_section_order = ("systems", "areas", "cl_systems")
     configured_home_section_order = [
@@ -1753,7 +1759,7 @@ def build_native_lovelace(model: dict[str, Any]) -> dict[str, Any]:
 
     installer_section = _installer_section(model)
     if installer_section is not None:
-        sections.append(installer_section)
+        sections.append({**installer_section, "column_span": 3})
 
     home_assistance = _assistance_section(
         model, context="Home", category="Altro", column_span=3
