@@ -99,6 +99,10 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
     )
     @websocket_api.async_response
     async def ws_get_bootstrap(hass, connection, msg):
+        if access_scope(connection) is not None:
+            connection.send_error(msg["id"], "unauthorized",
+                                  "Funzione non disponibile nel profilo CL limitato")
+            return
         data = _data(hass)
         connection.send_result(
             msg["id"],
@@ -304,6 +308,10 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
     )
     @websocket_api.async_response
     async def ws_set_favorites(hass, connection, msg):
+        if access_scope(connection) is not None:
+            connection.send_error(msg["id"], "unauthorized",
+                                  "Funzione non disponibile nel profilo CL limitato")
+            return
         data = _data(hass)
         runtime = migrate_runtime_config(data[DATA_RUNTIME])
         favorites = list(dict.fromkeys(msg["favorites"]))[:500]
@@ -322,6 +330,10 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
     )
     @websocket_api.async_response
     async def ws_toggle_favorite(hass, connection, msg):
+        if access_scope(connection) is not None:
+            connection.send_error(msg["id"], "unauthorized",
+                                  "Funzione non disponibile nel profilo CL limitato")
+            return
         """Toggle a Home favorite without replacing unrelated favorites."""
         entity_id = msg["entity_id"].strip()
         if not entity_id.startswith(("light.", "switch.", "cover.", "climate.", "media_player.")):
@@ -475,6 +487,10 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
     )
     @websocket_api.async_response
     async def ws_prepare_assistance(hass, connection, msg):
+        if access_scope(connection) is not None:
+            connection.send_error(msg["id"], "unauthorized",
+                                  "Funzione non disponibile nel profilo CL limitato")
+            return
         data = _data(hass)
         provider = data[DATA_SETTINGS]["assistance"]["provider"]
         assistance = data[DATA_SETTINGS]["assistance"]
@@ -579,6 +595,10 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
     )
     @websocket_api.async_response
     async def ws_assistance_ai_message(hass, connection, msg):
+        if access_scope(connection) is not None:
+            connection.send_error(msg["id"], "unauthorized",
+                                  "Funzione non disponibile nel profilo CL limitato")
+            return
         """Optional mock gateway; enablement gates guarantee zero idle API calls."""
         data = _data(hass)
         site = data[DATA_RUNTIME]["site"]
@@ -691,6 +711,10 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
     )
     @websocket_api.async_response
     async def ws_alarm_command(hass, connection, msg):
+        if access_scope(connection) is not None:
+            connection.send_error(msg["id"], "unauthorized",
+                                  "Funzione non disponibile nel profilo CL limitato")
+            return
         if not await _validate_security_pin(hass, connection, msg):
             return
         data = _data(hass)
@@ -731,6 +755,10 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
     )
     @websocket_api.async_response
     async def ws_partition_command(hass, connection, msg):
+        if access_scope(connection) is not None:
+            connection.send_error(msg["id"], "unauthorized",
+                                  "Funzione non disponibile nel profilo CL limitato")
+            return
         if not await _validate_security_pin(hass, connection, msg):
             return
         security = _data(hass)[DATA_SETTINGS]["security"]
@@ -800,6 +828,10 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
     )
     @websocket_api.async_response
     async def ws_zone_exclusion(hass, connection, msg):
+        if access_scope(connection) is not None:
+            connection.send_error(msg["id"], "unauthorized",
+                                  "Funzione non disponibile nel profilo CL limitato")
+            return
         security = _data(hass)[DATA_SETTINGS]["security"]
         entity_id = msg["entity_id"]
         zone_entity_id = str(msg.get("zone_entity_id") or "")
