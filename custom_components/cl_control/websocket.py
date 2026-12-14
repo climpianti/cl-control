@@ -33,6 +33,7 @@ from .modbus_profile import prepare_modbus_preview
 from .light_memories_ws import register_light_memory_commands
 from .credentials import async_verify_pin
 from .entry_data import sync_options_from_runtime
+from .user_access import normalize_user_access, user_scope, restricted_dashboard
 from .models import (
     build_bootstrap,
     migrate_runtime_config,
@@ -85,6 +86,14 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
     """Register all CL Control commands once during integration setup."""
     register_light_memory_commands(hass)
 
+    def access_scope(connection):
+        user = connection.user
+        return user_scope(
+            _data(hass)[DATA_RUNTIME].get("user_access"),
+            str(user.id) if user is not None else "",
+            is_admin=bool(user and user.is_admin),
+        )
+
     @websocket_api.websocket_command(
         {vol.Required("type"): "cl_control/bootstrap/get"}
     )
@@ -101,6 +110,10 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
     @websocket_api.websocket_command({vol.Required("type"): "cl_control/config/get"})
     @websocket_api.async_response
     async def ws_get_config(hass, connection, msg):
+        if access_scope(connection) is not None:
+            connection.send_error(msg["id"], "unauthorized",
+                                  "Configurazione riservata all'installatore")
+            return
         connection.send_result(
             msg["id"], runtime_to_frontend(_data(hass)[DATA_RUNTIME])
         )
@@ -117,13 +130,77 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
                 msg["id"], "not_ready", "Dashboard nativa CL Control non disponibile"
             )
             return
-        connection.send_result(
-            msg["id"],
-            await service.async_get_payload(
-                settings=data[DATA_SETTINGS],
-                runtime=data[DATA_RUNTIME],
-            ),
+        payload = await service.async_get_payload(
+            settings=data[DATA_SETTINGS],
+            runtime=data[DATA_RUNTIME],
         )
+        connection.send_result(
+            msg["id"], restricted_dashboard(payload, access_scope(connection))
+        )
+
+    @websocket_api.websocket_command(
+        {vol.Required("type"): "cl_control/users/list"}
+    )
+    @websocket_api.async_response
+    async def ws_users_list(hass, connection, msg):
+        if not _require_admin(connection, msg):
+            return
+        data = _data(hass)
+        if not data[DATA_INSTALLER_SESSIONS].active(_user_key(connection)):
+            connection.send_error(msg["id"], "installer_locked",
+                                  "Sblocca prima la sessione Installatore")
+            return
+        users = await hass.auth.async_get_users()
+        connection.send_result(msg["id"], {
+            "users": sorted([
+                {"id": str(user.id), "name": str(user.name or ""),
+                 "is_admin": bool(user.is_admin), "is_active": bool(user.is_active)}
+                for user in users
+            ], key=lambda item: (item["is_admin"], item["name"].casefold())),
+            "policy": normalize_user_access(data[DATA_RUNTIME].get("user_access")),
+        })
+
+    @websocket_api.websocket_command(
+        {vol.Required("type"): "cl_control/users/set", vol.Required("policy"): dict}
+    )
+    @websocket_api.async_response
+    async def ws_users_set(hass, connection, msg):
+        if not _require_admin(connection, msg):
+            return
+        data = _data(hass)
+        if not data[DATA_INSTALLER_SESSIONS].active(_user_key(connection)):
+            connection.send_error(msg["id"], "installer_locked",
+                                  "Sblocca prima la sessione Installatore")
+            return
+        proposed = msg["policy"]
+        if set(proposed) - {"enabled", "profiles"}:
+            connection.send_error(msg["id"], "invalid_policy", "Campi non previsti")
+            return
+        if not isinstance(proposed.get("profiles", {}), dict):
+            connection.send_error(msg["id"], "invalid_policy", "Profili non validi")
+            return
+        users = await hass.auth.async_get_users()
+        valid_ids = {str(user.id) for user in users
+                     if not user.is_admin and user.is_active}
+        profiles = proposed.get("profiles", {})
+        if len(profiles) > 100 or any(uid not in valid_ids for uid in profiles):
+            connection.send_error(msg["id"], "invalid_users",
+                                  "Utenti inesistenti, inattivi o amministratori")
+            return
+        policy = normalize_user_access(proposed)
+        from homeassistant.helpers import area_registry as ar
+        area_ids = {area.id for area in ar.async_get(hass).async_list_areas()}
+        if any(set(profile["areas"]) - area_ids
+               for profile in policy["profiles"].values()):
+            connection.send_error(msg["id"], "invalid_area", "Area inesistente")
+            return
+        runtime = migrate_runtime_config(data[DATA_RUNTIME])
+        runtime["user_access"] = policy
+        await data[DATA_STORE].async_save(runtime)
+        data[DATA_RUNTIME] = runtime
+        if data.get(DATA_NATIVE_DASHBOARD) is not None:
+            data[DATA_NATIVE_DASHBOARD].invalidate()
+        connection.send_result(msg["id"], policy)
 
     @websocket_api.websocket_command(
         {
@@ -143,6 +220,10 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
             )
             return
         runtime = migrate_runtime_config(msg["config"])
+        # Preserve backend-only ACL when the normal installer saves UI fields.
+        runtime["user_access"] = normalize_user_access(
+            data[DATA_RUNTIME].get("user_access")
+        )
         # Customer UI saves must never overwrite backend-only assistance history.
         runtime["assistance"] = migrate_runtime_config(data[DATA_RUNTIME])[
             "assistance"
@@ -844,6 +925,8 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
         connection.send_result(msg["id"], result)
 
     for command in (
+        ws_users_list,
+        ws_users_set,
         ws_get_bootstrap,
         ws_get_config,
         ws_get_native_dashboard,
