@@ -202,7 +202,7 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
                                   "Sblocca prima la sessione Installatore")
             return
         proposed = msg["policy"]
-        if set(proposed) - {"enabled", "profiles"}:
+        if set(proposed) - {"enabled", "profiles", "default_access"}:
             connection.send_error(msg["id"], "invalid_policy", "Campi non previsti")
             return
         if not isinstance(proposed.get("profiles", {}), dict):
@@ -216,7 +216,9 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
             connection.send_error(msg["id"], "invalid_users",
                                   "Utenti inesistenti, inattivi o amministratori")
             return
-        policy = normalize_user_access(proposed)
+        # The default is migrated by the backend, not altered by the editor.
+        current_policy = normalize_user_access(data[DATA_RUNTIME].get("user_access"))
+        policy = normalize_user_access({**proposed, "default_access": current_policy["default_access"]})
         valid_commands = await available_cl_commands(hass)
         if any(set(profile["command_entities"]) - valid_commands.keys()
                for profile in policy["profiles"].values()):

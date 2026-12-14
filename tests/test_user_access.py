@@ -1,7 +1,7 @@
 """CL Control user manager regression tests: no HA service calls required."""
 import unittest
 from custom_components.cl_control.user_access import (
-    allows, normalize_user_access, restricted_dashboard, user_scope,
+    allows, normalize_user_access, restricted_dashboard, user_scope, migrate_default_access,
 )
 from custom_components.cl_control.models import migrate_runtime_config, runtime_to_frontend
 
@@ -54,6 +54,36 @@ class UserAccessTests(unittest.TestCase):
         limited = restricted_dashboard(payload(), {"areas": [], "systems": [], "command_entities": []})
         self.assertEqual([v["path"] for v in limited["config"]["views"]], ["home"])
         self.assertNotIn("do-not-export", str(limited))
+
+    def test_new_user_full_after_migration(self):
+        legacy = {"enabled": True, "profiles": {"angelo": {"systems": ["energy"], "command_entities": ["input_button.apertura_scala"]}}}
+        policy = migrate_default_access(legacy, ["angelo", "old_guest"])
+        self.assertEqual(policy["default_access"], "full")
+        self.assertIsNone(user_scope(policy, "new_user"))
+        self.assertEqual(user_scope(policy, "old_guest")["systems"], [])
+        self.assertEqual(user_scope(policy, "angelo")["systems"], ["energy"])
+        self.assertEqual(user_scope(policy, "angelo")["command_entities"], ["input_button.apertura_scala"])
+        self.assertEqual(migrate_default_access(policy, ["new_user"]), policy)
+
+    def test_default_full_explicit_empty_is_denied(self):
+        policy = {"enabled": True, "default_access": "full", "profiles": {"limited": {}, "bad": None}}
+        self.assertIsNone(user_scope(policy, "new"))
+        self.assertIsNotNone(user_scope(policy, "limited"))
+        self.assertIsNotNone(user_scope(policy, "bad"))
+        self.assertIsNotNone(user_scope(policy, ""))
+        self.assertEqual([v["path"] for v in restricted_dashboard(payload(), user_scope(policy, "limited"))["config"]["views"]], ["home"])
+
+    def test_disabled_legacy_policy_does_not_create_denials(self):
+        policy = migrate_default_access({"enabled": False, "profiles": {}}, ["existing"])
+        self.assertEqual(policy["profiles"], {})
+        self.assertEqual(policy["default_access"], "full")
+        policy["enabled"] = True
+        self.assertIsNone(user_scope(policy, "existing"))
+
+    def test_migration_over_capacity_remains_restricted(self):
+        policy = migrate_default_access({"enabled": True}, [str(i) for i in range(101)])
+        self.assertEqual(policy["default_access"], "restricted")
+        self.assertIsNotNone(user_scope(policy, "new"))
 
     def test_admin_remains_unrestricted(self):
         source = payload()

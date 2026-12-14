@@ -175,6 +175,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     settings = configure_internal_frontend(settings_from_entry(options), VERSION)
     store = RuntimeStore(hass)
     runtime = await store.async_load(settings["site"])
+    from .user_access import migrate_default_access
+    policy = runtime.get("user_access", {})
+    if policy.get("default_access") != "full":
+        users = await hass.auth.async_get_users()
+        migrated = migrate_default_access(policy, [str(user.id) for user in users
+            if user.is_active and not user.is_admin and not getattr(user, "system_generated", False)])
+        if migrated != policy:
+            runtime["user_access"] = migrated
+            await store.async_save(runtime)
+        elif migrated.get("default_access") != "full":
+            _LOGGER.warning("CL Control: too many legacy profiles to migrate default access; preserving restrictions")
     light_memories = LightMemoryLibrary.from_hass(hass, installation_id)
     await light_memories.async_load()
     configured_level = options[CONF_EXPERIENCE_LEVEL]
