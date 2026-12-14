@@ -62,6 +62,8 @@ jobs:
           assert "use_user_manager_ws" in commands
           assert Path("tests/test_user_commands.py").exists()
           PY
+      - name: Verify limited command confirmation and no native fallback
+        run: node --test tests/test_user_command_ui.cjs
       - name: Verify entity power formatting
         run: node tests/test_card_power.cjs
       - name: Install browser test dependencies
