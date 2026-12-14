@@ -153,7 +153,10 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
         model = payload.get("model") or {}
         command_entities = ((model.get("modules") or {}).get("commands") or {}).get("entities") or []
         return {
-            str(item["entity_id"]): str(item.get("name") or item["entity_id"])
+            str(item["entity_id"]): {
+                "name": str(item.get("name") or item["entity_id"]),
+                "area_id": str(item.get("area_id") or ""),
+            }
             for item in command_entities
             if isinstance(item, dict)
             and str(item.get("entity_id") or "").split(".", 1)[0] in COMMAND_DOMAINS
@@ -174,8 +177,10 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
         users = await hass.auth.async_get_users()
         commands = await available_cl_commands(hass)
         connection.send_result(msg["id"], {
-            "commands": [{"entity_id": eid, "name": label}
-                         for eid, label in sorted(commands.items(), key=lambda pair: pair[1].casefold())],
+            "commands": [{"entity_id": eid, **details}
+                         for eid, details in sorted(
+                             commands.items(), key=lambda pair: pair[1]["name"].casefold()
+                         )],
             "users": sorted([
                 {"id": str(user.id), "name": str(user.name or ""),
                  "is_admin": bool(user.is_admin), "is_active": bool(user.is_active)}
