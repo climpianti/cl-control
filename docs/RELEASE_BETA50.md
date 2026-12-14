@@ -8,7 +8,7 @@
 - Scelte per utente: solo aree, solo sistemi, oppure intersezione aree + sistemi.
 - Configurazione salvata separatamente dai dati frontend, non esposta in `cl_control/config/get`.
 - Una dashboard limitata è generata **lato server** per ciascun utente standard quando la funzione è attiva. Le entità e i dettagli di configurazione esclusi non compaiono nel payload limitato.
-- **Energia** è un dato globale e deve essere autorizzato esplicitamente senza selezionare un'area. Modalità sola lettura granulari non sono ancora implementate.
+- **Energia** è un dato globale e deve essere autorizzato esplicitamente, anche quando si selezionano una o più aree. Modalità sola lettura granulari non sono ancora implementate.
 - **Sicurezza, serrature, sirene, comandi speciali, scene personalizzate e configurazione tecnica** non sono presenti nella dashboard ristretta iniziale.
 - Per gli utenti con profili limitati, le API CL più sensibili (sicurezza, assistenza, preferiti, configurazione) sono bloccate.
 - Configurazione inizialmente disabilitata: aggiornando la beta tutti gli accessi correnti rimangono invariati.
