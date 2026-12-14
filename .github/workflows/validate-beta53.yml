@@ -1,4 +1,4 @@
-name: Validate CL Control 3.5.3-beta.53 responsive Home and user manager contrast
+name: Validate and publish CL Control 3.5.3-beta.53 responsive Home and user manager contrast
 
 on:
   push:
@@ -105,3 +105,28 @@ jobs:
           if-no-files-found: error
       - name: Check release notes
         run: test -s docs/RELEASE_BETA53.md
+  publish-prerelease:
+    needs: validate-candidate
+    if: github.ref == 'refs/heads/beta/3.5.3-beta.53'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cl-control-beta53-verified
+          path: verified
+      - name: Publish verified prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd verified/dist
+          sha256sum -c SHA256SUMS.txt
+          gh release create v3.5.3-beta.53 \
+            cl-control-3.5.3-beta.53.zip SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "CL Control 3.5.3-beta.53 - Home responsive e User Manager Glass" \
+            --prerelease \
+            --notes-file ../../docs/RELEASE_BETA53.md
