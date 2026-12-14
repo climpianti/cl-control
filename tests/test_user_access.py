@@ -50,8 +50,8 @@ class UserAccessTests(unittest.TestCase):
 
     def test_unlisted_user_fails_closed_when_enabled(self):
         self.assertEqual(user_scope({"enabled": True, "profiles": {}}, "ordinary"),
-                         {"areas": [], "systems": []})
-        limited = restricted_dashboard(payload(), {"areas": [], "systems": []})
+                         {"areas": [], "systems": [], "command_entities": []})
+        limited = restricted_dashboard(payload(), {"areas": [], "systems": [], "command_entities": []})
         self.assertEqual([v["path"] for v in limited["config"]["views"]], ["home"])
         self.assertNotIn("do-not-export", str(limited))
 

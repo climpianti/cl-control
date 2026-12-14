@@ -52,7 +52,7 @@ def payload():
 class UserAccessTests(unittest.TestCase):
     def test_inactive_policy_does_not_change_dashboard(self):
         raw = payload()
-        policy = {"enabled": False, "profiles": {"guest": {"areas": [], "systems": []}}}
+        policy = {"enabled": False, "profiles": {"guest": {"areas": [], "systems": [], "command_entities": []}}}
         self.assertIsNone(user_scope(policy, "guest"))
         self.assertEqual(restricted_dashboard(raw, user_scope(policy, "guest")), raw)
 
@@ -63,7 +63,7 @@ class UserAccessTests(unittest.TestCase):
 
     def test_unconfigured_and_empty_profiles_fail_closed(self):
         policy = {"enabled": True, "profiles": {}}
-        self.assertEqual(user_scope(policy, "guest"), {"areas": [], "systems": []})
+        self.assertEqual(user_scope(policy, "guest"), {"areas": [], "systems": [], "command_entities": []})
         limited = restricted_dashboard(payload(), user_scope(policy, "guest"))
         self.assertEqual([v["path"] for v in limited["config"]["views"]], ["home"])
         self.assertNotIn("DO_NOT_LEAK", str(limited))

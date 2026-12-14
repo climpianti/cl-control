@@ -13,6 +13,8 @@ SYSTEMS = ("lights", "covers", "climate", "media", "cameras", "energy",
            "modes", "commands", "sirens")
 MAX_PROFILES = 100
 MAX_AREAS = 80
+MAX_COMMAND_ENTITIES = 32
+COMMAND_DOMAINS = frozenset({'button', 'input_button'})
 
 
 def normalize_user_access(raw: Any) -> dict[str, Any]:
@@ -28,6 +30,7 @@ def normalize_user_access(raw: Any) -> dict[str, Any]:
                 continue
             areas = item.get("areas", [])
             systems = item.get("systems", [])
+            commands = item.get("command_entities", [])
             profiles[uid] = {
                 "areas": list(dict.fromkeys(
                     value for value in (areas if isinstance(areas, list) else [])
@@ -37,6 +40,16 @@ def normalize_user_access(raw: Any) -> dict[str, Any]:
                     module for module in SYSTEMS
                     if module in (systems if isinstance(systems, list) else [])
                 ],
+                # Explicit per-entity grants only: never infer a button from
+                # an allowed area or the global "commands" module.
+                "command_entities": list(dict.fromkeys(
+                    entity_id for entity_id in (commands if isinstance(commands, list) else [])
+                    if isinstance(entity_id, str)
+                    and len(entity_id) <= 255
+                    and entity_id.split(".", 1)[0] in COMMAND_DOMAINS
+                    and "." in entity_id
+                    and bool(entity_id.split(".", 1)[1])
+                ))[:MAX_COMMAND_ENTITIES],
             }
     return {"enabled": raw.get("enabled") is True, "profiles": profiles}
 
@@ -48,7 +61,7 @@ def user_scope(policy: Any, user_id: str, *, is_admin: bool = False) -> dict[str
     policy = normalize_user_access(policy)
     if not policy["enabled"]:
         return None
-    return policy["profiles"].get(user_id, {"areas": [], "systems": []})
+    return policy["profiles"].get(user_id, {"areas": [], "systems": [], "command_entities": []})
 
 
 def allows(scope: dict[str, Any] | None, module: str, area_id: str = "") -> bool:
@@ -82,7 +95,8 @@ def restricted_dashboard(payload: dict[str, Any], scope: dict[str, Any] | None) 
     systems = model.get("modules") or {}
     selected_areas = set(scope.get("areas") or [])
     selected_systems = set(scope.get("systems") or [])
-    have_any = bool(selected_areas or selected_systems)
+    selected_commands = set(scope.get("command_entities") or [])
+    have_any = bool(selected_areas or selected_systems or selected_commands)
     # No security/locking controls in the initial beta. These must be
     # audited independently before allowing them on a limited account.
     safe = {"lights", "covers", "climate", "media", "cameras",
@@ -104,12 +118,37 @@ def restricted_dashboard(payload: dict[str, Any], scope: dict[str, Any] | None) 
                 "module": module, "area_id": area_id,
             })
 
+    # Only entries that the full dashboard already discovered as commands
+    # are eligible. This also excludes disabled/hidden/unclassified buttons.
+    for entity in (systems.get("commands") or {}).get("entities") or []:
+        entity_id = str(entity.get("entity_id") or "")
+        if (entity_id in selected_commands
+                and entity_id.split(".", 1)[0] in COMMAND_DOMAINS):
+            permitted.append({
+                "entity_id": entity_id, "name": entity.get("name") or entity_id,
+                "module": "commands",
+                "area_id": str(entity.get("area_id") or ""),
+            })
+
     def tiles(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        return [{
-            "type": "tile", "entity": entry["entity_id"],
-            "name": entry["name"],
-            "tap_action": {"action": "more-info"},
-        } for entry in entries]
+        cards = []
+        for entry in entries:
+            if entry["module"] == "commands":
+                # Never expose a bare native button card: use the per-user
+                # command WebSocket with an exact-ID ACL and confirmation.
+                cards.append({
+                    "type": "custom:cl-control-command-glass-card",
+                    "entity": entry["entity_id"], "name": entry["name"],
+                    "require_confirmation": True,
+                    "use_user_manager_ws": True,
+                })
+            else:
+                cards.append({
+                    "type": "tile", "entity": entry["entity_id"],
+                    "name": entry["name"],
+                    "tap_action": {"action": "more-info"},
+                })
+        return cards
 
     def view(path: str, name: str, entries: list[dict[str, Any]]) -> dict[str, Any]:
         return {
@@ -140,7 +179,7 @@ def restricted_dashboard(payload: dict[str, Any], scope: dict[str, Any] | None) 
         })
 
     for module in SYSTEMS:
-        if module not in safe:
+        if module not in safe and module != "commands":
             continue
         entries = [e for e in permitted if e["module"] == module]
         if not entries:

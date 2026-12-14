@@ -33,7 +33,7 @@ from .modbus_profile import prepare_modbus_preview
 from .light_memories_ws import register_light_memory_commands
 from .credentials import async_verify_pin
 from .entry_data import sync_options_from_runtime
-from .user_access import normalize_user_access, user_scope, restricted_dashboard
+from .user_access import normalize_user_access, user_scope, restricted_dashboard, COMMAND_DOMAINS
 from .models import (
     build_bootstrap,
     migrate_runtime_config,
@@ -142,6 +142,26 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
             msg["id"], restricted_dashboard(payload, access_scope(connection))
         )
 
+    async def available_cl_commands(hass):
+        data = _data(hass)
+        service = data.get(DATA_NATIVE_DASHBOARD)
+        if service is None:
+            return {}
+        payload = await service.async_get_payload(
+            settings=data[DATA_SETTINGS], runtime=data[DATA_RUNTIME]
+        )
+        model = payload.get("model") or {}
+        command_entities = ((model.get("modules") or {}).get("commands") or {}).get("entities") or []
+        return {
+            str(item["entity_id"]): {
+                "name": str(item.get("name") or item["entity_id"]),
+                "area_id": str(item.get("area_id") or ""),
+            }
+            for item in command_entities
+            if isinstance(item, dict)
+            and str(item.get("entity_id") or "").split(".", 1)[0] in COMMAND_DOMAINS
+        }
+
     @websocket_api.websocket_command(
         {vol.Required("type"): "cl_control/users/list"}
     )
@@ -155,7 +175,12 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
                                   "Sblocca prima la sessione Installatore")
             return
         users = await hass.auth.async_get_users()
+        commands = await available_cl_commands(hass)
         connection.send_result(msg["id"], {
+            "commands": [{"entity_id": eid, **details}
+                         for eid, details in sorted(
+                             commands.items(), key=lambda pair: pair[1]["name"].casefold()
+                         )],
             "users": sorted([
                 {"id": str(user.id), "name": str(user.name or ""),
                  "is_admin": bool(user.is_admin), "is_active": bool(user.is_active)}
@@ -192,6 +217,14 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
                                   "Utenti inesistenti, inattivi o amministratori")
             return
         policy = normalize_user_access(proposed)
+        valid_commands = await available_cl_commands(hass)
+        if any(set(profile["command_entities"]) - valid_commands.keys()
+               for profile in policy["profiles"].values()):
+            connection.send_error(
+                msg["id"], "invalid_commands",
+                "Pulsante non disponibile o non supportato da CL Control"
+            )
+            return
         from homeassistant.helpers import area_registry as ar
         area_ids = {area.id for area in ar.async_get(hass).async_list_areas()}
         if any(set(profile["areas"]) - area_ids
@@ -205,6 +238,60 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
         if data.get(DATA_NATIVE_DASHBOARD) is not None:
             data[DATA_NATIVE_DASHBOARD].invalidate()
         connection.send_result(msg["id"], policy)
+
+    @websocket_api.websocket_command(
+        {
+            vol.Required("type"): "cl_control/users/command/press",
+            vol.Required("entity_id"): vol.All(str, vol.Length(min=3, max=255)),
+        }
+    )
+    @websocket_api.async_response
+    async def ws_users_command_press(hass, connection, msg):
+        user = connection.user
+        if user is None or not user.is_active:
+            connection.send_error(msg["id"], "unauthorized", "Utente non attivo")
+            return
+        scope = access_scope(connection)
+        entity_id = msg["entity_id"]
+        # Explicit grant: an entire area or the 'commands' module must
+        # never grant access to individual physical access-control buttons.
+        if scope is None or entity_id not in scope.get("command_entities", []):
+            connection.send_error(msg["id"], "not_allowed",
+                                  "Pulsante non autorizzato nel profilo CL Control")
+            return
+        commands = await available_cl_commands(hass)
+        if entity_id not in commands:
+            connection.send_error(msg["id"], "not_allowed",
+                                  "Pulsante non disponibile in CL Control")
+            return
+        if not user.permissions.check_entity(entity_id, "control"):
+            connection.send_error(msg["id"], "not_allowed",
+                                  "Permesso Home Assistant insufficiente")
+            return
+        state = hass.states.get(entity_id)
+        if state is None or state.state == "unavailable":
+            connection.send_error(msg["id"], "unavailable",
+                                  "Pulsante non disponibile")
+            return
+        domain = entity_id.split(".", 1)[0]
+        if domain not in COMMAND_DOMAINS:
+            connection.send_error(msg["id"], "not_allowed",
+                                  "Dominio comando non autorizzato")
+            return
+        try:
+            await hass.services.async_call(
+                domain, "press", {"entity_id": entity_id},
+                blocking=True, context=_context(connection, msg)
+            )
+        except Exception as err:
+            _LOGGER.warning("CL Control scoped command failed: user=%s entity=%s reason=%s",
+                            user.id, entity_id, type(err).__name__)
+            connection.send_error(msg["id"], "command_failed",
+                                  "Impossibile eseguire il comando")
+            return
+        _LOGGER.info("CL Control scoped command pressed: user=%s entity=%s",
+                     user.id, entity_id)
+        connection.send_result(msg["id"], {"success": True, "entity_id": entity_id})
 
     @websocket_api.websocket_command(
         {
@@ -987,6 +1074,7 @@ def async_register_commands(hass: HomeAssistant, version: str) -> None:
     for command in (
         ws_users_list,
         ws_users_set,
+        ws_users_command_press,
         ws_get_bootstrap,
         ws_get_config,
         ws_get_native_dashboard,
