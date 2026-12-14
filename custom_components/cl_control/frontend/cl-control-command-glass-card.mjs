@@ -1,7 +1,7 @@
 import { GLASS_SURFACE } from './cl-control-glass.mjs';
 /* CL Control - area momentary command card for input_button/button entities. */
 class CLControlCommandGlassCard extends HTMLElement {
- constructor(){super();this.attachShadow({mode:'open'});this._config={};this._busy=false;}
+ constructor(){super();this.attachShadow({mode:'open'});this._config={};this._busy=false;this._status='';}
  setConfig(config){if(!config.entity)throw Error('Entity required');this._config={...config};this._render();}
  set hass(hass){this._hass=hass;this._render();}
  getCardSize(){return 2;}
@@ -20,17 +20,29 @@ class CLControlCommandGlassCard extends HTMLElement {
   button{width:66px;height:66px;flex:none;border-radius:50%;border:2px solid #a6cbe8;background:linear-gradient(145deg,#345773,#23394f);color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 0 12px #7db5e533}
   button ha-icon{--mdc-icon-size:30px}button:active{background:#e7b650;color:#2d281e}button:focus-visible{outline:3px solid #ffdf8a;outline-offset:3px}button:disabled{opacity:.5;cursor:default}
   @media(max-width:520px){ha-card{padding:15px;gap:12px;border-radius:20px}.device{width:46px;height:50px}.name{font-size:17px}button{width:56px;height:56px}}
-  </style><ha-card><div class="device"><ha-icon icon="${esc(this._config.icon||entity?.attributes?.icon||defaultIcon)}"></ha-icon></div><div class="body"><div class="name">${esc(name)}</div><div class="hint">${this._busy?'Invio comando…':unavailable?'Non disponibile':'Premi per attivare'}</div></div><button aria-label="Esegui ${esc(name)}" ${unavailable||this._busy?'disabled':''}><ha-icon icon="mdi:gesture-tap"></ha-icon></button></ha-card>`;
+  </style><ha-card><div class="device"><ha-icon icon="${esc(this._config.icon||entity?.attributes?.icon||defaultIcon)}"></ha-icon></div><div class="body"><div class="name">${esc(name)}</div><div class="hint">${this._busy?'Invio comando…':unavailable?'Non disponibile':this._status||'Premi per attivare'}</div></div><button aria-label="Esegui ${esc(name)}" ${unavailable||this._busy?'disabled':''}><ha-icon icon="mdi:gesture-tap"></ha-icon></button></ha-card>`;
   this.shadowRoot.querySelector('button').onclick=async()=>{
    if(this._busy||unavailable)return;
    const domain=this._config.entity.split('.')[0];
    if(!['input_button','button'].includes(domain))return;
-   if(this._config.confirmation!==false&&/(apertura|apri|sblocca|unlock|cancello|porta)/i.test(name)){
+   if(this._config.use_user_manager_ws||this._config.require_confirmation===true||
+      (this._config.confirmation!==false&&/(apertura|apri|sblocca|unlock|cancello|porta)/i.test(name))){
      if(!window.confirm(`Confermi il comando: ${name}?`))return;
    }
-   this._busy=true;this._render();
-   try{await this._hass.callService(domain,'press',{entity_id:this._config.entity});}
-   catch(e){console.warn('CL Control command failed',e);}
+   this._busy=true;this._status='';this._render();
+   try{
+     if(this._config.use_user_manager_ws){
+       await this._hass.callWS({
+         type:'cl_control/users/command/press',entity_id:this._config.entity,
+       });
+     } else {
+       await this._hass.callService(domain,'press',{entity_id:this._config.entity});
+     }
+     this._status='Comando inviato';
+   }catch(e){
+     console.warn('CL Control command failed',e);
+     this._status='Comando non eseguito';
+   }
    finally{this._busy=false;this._render();}
   };
  }
