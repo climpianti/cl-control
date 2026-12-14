@@ -11,6 +11,7 @@ from .modules.customer_ui import DEFAULT_RUNTIME
 from .modules.assistance import normalize_assistance_config, public_assistance_config
 from .modules.site import DEFAULT_CONFIG as SITE_DEFAULTS
 from .modules.layout import normalize_layout
+from .user_access import normalize_user_access
 
 RUNTIME_UI_KEYS = (
     "theme",
@@ -88,6 +89,7 @@ def migrate_runtime_config(value: dict[str, Any] | None) -> dict[str, Any]:
         customer_ui = deep_merge(DEFAULT_RUNTIME, value.get("customer_ui"))
         site = deep_merge(SITE_DEFAULTS, value.get("site"))
         assistance = deep_merge({"requests": []}, value.get("assistance"))
+        user_access = normalize_user_access(value.get("user_access"))
     else:
         customer_ui = deep_merge(
             DEFAULT_RUNTIME,
@@ -110,12 +112,14 @@ def migrate_runtime_config(value: dict[str, Any] | None) -> dict[str, Any]:
             },
         )
         assistance = {"requests": []}
+        user_access = normalize_user_access(value.get("user_access"))
     customer_ui["layout"] = normalize_layout(customer_ui.get("layout"))
     return {
         "schema_version": RUNTIME_SCHEMA_VERSION,
         "customer_ui": customer_ui,
         "site": site,
         "assistance": assistance,
+        "user_access": user_access,
     }
 
 
