@@ -1,4 +1,4 @@
-name: Validate CL Control 3.5.3-beta.52 User Manager default full access
+name: Validate and publish CL Control 3.5.3-beta.52 User Manager default full access
 
 on:
   push:
@@ -29,7 +29,7 @@ jobs:
           v = "3.5.3-beta.52"
           assert json.loads(Path("custom_components/cl_control/manifest.json").read_text())["version"] == v
           assert f'VERSION = "{v}"' in Path("custom_components/cl_control/const.py").read_text()
-          assert f'ASSET_REVISION = "{v}-command-grants"' in Path("custom_components/cl_control/frontend.py").read_text()
+          assert f'ASSET_REVISION = "{v}-user-default"' in Path("custom_components/cl_control/frontend.py").read_text()
           PY
       - name: Python offline regressions (including multimedia and system views)
         run: python tests/run_offline.py
@@ -103,3 +103,28 @@ jobs:
           if-no-files-found: error
       - name: Check release notes
         run: test -s docs/RELEASE_BETA52.md
+  publish-prerelease:
+    needs: validate-candidate
+    if: github.ref == 'refs/heads/beta/3.5.3-beta.52'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cl-control-beta52-verified
+          path: verified
+      - name: Publish verified prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd verified/dist
+          sha256sum -c SHA256SUMS.txt
+          gh release create v3.5.3-beta.52 \
+            cl-control-3.5.3-beta.52.zip SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "CL Control 3.5.3-beta.52 - User Manager accesso completo predefinito" \
+            --prerelease \
+            --notes-file ../../docs/RELEASE_BETA52.md
