@@ -57,7 +57,7 @@ REQUIRED_ASSETS = (
     "apple-touch-icon.png",
 )
 LEGACY_ASSET_ROOT = "/local/cl_control/"
-ASSET_REVISION = "3.5.3-beta.49-active-first"
+ASSET_REVISION = "3.5.3-beta.50-user-manager"
 
 
 def static_url(version: str) -> str:
