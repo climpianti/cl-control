@@ -1,0 +1,66 @@
+name: CL Control beta.50 User Manager validation
+
+on:
+  push:
+    branches:
+      - beta/3.5.3-beta.50
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify integration version
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          v = "3.5.3-beta.50"
+          root = Path("custom_components/cl_control")
+          assert json.loads((root / "manifest.json").read_text())["version"] == v
+          assert f'VERSION = "{v}"' in (root / "const.py").read_text()
+          assert f'ASSET_REVISION = "{v}-user-manager"' in (root / "frontend.py").read_text()
+          PY
+      - name: Python source validation
+        run: python -m compileall -q custom_components/cl_control tests
+      - name: Offline integration regressions
+        run: python tests/run_offline.py
+      - name: User Manager tests
+        run: python -m unittest discover -s tests -p test_user_access.py -v
+      - name: JavaScript syntax validation
+        run: |
+          for f in custom_components/cl_control/frontend/*.mjs; do node --check "$f"; done
+          for f in tests/*.cjs; do node --check "$f"; done
+      - name: Confirm frontend resources are registered
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          root = Path("custom_components/cl_control")
+          assert (root / "frontend/cl-control-user-manager-card.mjs").exists()
+          assert '"cl-control-user-manager-card.mjs"' in (root / "frontend.py").read_text()
+          assert "import './cl-control-user-manager-card.mjs';" in (root / "frontend/cl-control-dashboard-strategy.mjs").read_text()
+          assert 'custom:cl-control-user-manager-card' in (root / "dashboard_native.py").read_text()
+          assert 'cl_control/users/list' in (root / "websocket.py").read_text()
+          assert 'cl_control/users/set' in (root / "websocket.py").read_text()
+          print("User Manager wiring OK")
+          PY
+      - name: Build release archive for manual review
+        run: python scripts/build_release.py
+      - name: Upload beta.50 candidate for manual review
+        uses: actions/upload-artifact@v4
+        with:
+          name: cl-control-beta50-candidate
+          path: |
+            dist/cl-control-3.5.3-beta.50.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
