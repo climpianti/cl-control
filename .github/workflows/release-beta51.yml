@@ -1,4 +1,4 @@
-name: Validate and publish CL Control 3.5.3-beta.51 User Manager: individual buttons
+name: Validate CL Control 3.5.3-beta.51 User Manager individual buttons
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 jobs:
-  validate-and-publish:
+  validate-candidate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
