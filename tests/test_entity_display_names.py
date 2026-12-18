@@ -40,7 +40,7 @@ class EntityDisplayNameTests(unittest.TestCase):
         config = build_native_lovelace(model)
         for eid, name, area in LED:
             room = next(view for view in config["views"] if view["path"] == "area-" + area)
-            cards = [card for section in room["sections"] for card in section["cards"]]
+            cards = [card for section in room["sections"] for outer in section["cards"] for card in [outer]+[item for group in outer.get("groups",[]) for item in group["entities"]]]
             self.assertTrue(any(card.get("entity") == eid and card.get("name") == name for card in cards))
         scenes = next(view for view in config["views"] if view["path"] == "light-scenes")
         items = [entity for section in scenes["sections"] for card in section["cards"]

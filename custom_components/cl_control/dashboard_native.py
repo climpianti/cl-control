@@ -942,6 +942,13 @@ def build_dashboard_model(
         if item.get("module") == "commands"
         and item.get("domain") in {"button", "input_button"}
     ]
+    # Index area-only devices as well, so restricted profiles can resolve them.
+    for module, (label, icon) in AREA_ONLY_MODULES.items():
+        if module == "commands":
+            continue
+        items = [item for item in visible_entities if item.get("module") == module]
+        modules[module] = {"id": module, "label": label, "icon": icon, "path": module,
+                           "entities": items, "count": len(items)}
     modules["commands"] = {
         "id": "commands",
         "label": command_label,
@@ -1119,6 +1126,23 @@ def _entity_card(entity: dict[str, Any]) -> dict[str, Any]:
                if entity.get("platform") == "webostv" else {}),
         }
     return _tile(entity)
+
+
+def _search_entity_card(entity: dict[str, Any]) -> dict[str, Any]:
+    card = _entity_card(entity)
+    if card.get("type") in {"tile", "picture-entity", "shortcut", "button"}:
+        return {"type": "custom:cl-control-home-surface", "card": card,
+                "grid_options": {**card.get("grid_options", {}), "rows": "auto"}}
+    return card
+
+
+def _search_section(module: str, groups: list[dict[str, Any]], placeholder: str,
+                    *, column_span: int) -> dict[str, Any]:
+    return {"type": "grid", "column_span": column_span, "cards": [{
+        "type": "custom:cl-control-entity-search-card", "module": module,
+        "groups": groups, "placeholder": placeholder,
+        "grid_options": {"columns": "full", "rows": "auto"},
+    }]}
 
 
 def _heading(label: str, icon: str) -> dict[str, Any]:
@@ -1670,7 +1694,7 @@ def build_native_lovelace(model: dict[str, Any]) -> dict[str, Any]:
     home_order = {
         str(value): index for index, value in enumerate(model.get("home_order") or [])
     }
-    default_system_order = ("lights", "covers", "climate", "cameras", "security", "media")
+    default_system_order = ("lights", "covers", "climate", "cameras", "security", "media", "switches", "outlets")
     visible_systems = [
         module for module in default_system_order if model["modules"][module]["count"]
     ]
@@ -1683,7 +1707,11 @@ def build_native_lovelace(model: dict[str, Any]) -> dict[str, Any]:
     system_cards = [{**_heading("Sistemi", "mdi:view-grid-outline"),
                      "grid_options": {"columns": "full", "rows": "auto"}}]
     for module in visible_systems:
-        system_cards.append(_system_summary_card(model, module, model["modules"][module]))
+        if module in {"switches", "outlets"}:
+            data = model["modules"][module]
+            system_cards.append(_navigation_shortcut(name=data["label"], icon=data["icon"], path=data["path"]))
+        else:
+            system_cards.append(_system_summary_card(model, module, model["modules"][module]))
     if model["modules"]["lights"]["count"]:
         system_cards.append(_navigation_shortcut(
             name="Scenari luci", icon="mdi:palette-outline", path="light-scenes"
@@ -1782,6 +1810,7 @@ def build_native_lovelace(model: dict[str, Any]) -> dict[str, Any]:
         area_status = _area_status_section(model, area, column_span=2)
         if area_status is not None:
             area_sections.append(area_status)
+        search_groups = []
         for module in (
             "lights",
             "outlets",
@@ -1822,15 +1851,12 @@ def build_native_lovelace(model: dict[str, Any]) -> dict[str, Any]:
                     if module == "lights"
                     else _heading(labels[0], labels[1])
                 )
-                area_sections.append(
-                    {
-                        "type": "grid",
-                        "cards": [
-                            heading,
-                            *[_entity_card(item) for item in items],
-                        ],
-                    }
-                )
+                search_groups.append({"name": labels[0], "icon": labels[1], "module": module,
+                                      "heading_card": heading,
+                                      "entities": [_search_entity_card(item) for item in items]})
+        if search_groups:
+            area_sections.insert(2 if area_status is not None else 1, _search_section(
+                "area", search_groups, "Cerca un dispositivo nell\u0027area...", column_span=2))
         area_assistance = _assistance_section(
             model, context=area["name"], category="Altro", column_span=2
         )
@@ -1849,7 +1875,7 @@ def build_native_lovelace(model: dict[str, Any]) -> dict[str, Any]:
             }
         )
 
-    for module in ("lights", "covers", "climate", "cameras", "security", "media"):
+    for module in ("lights", "covers", "climate", "cameras", "security", "media", "switches", "outlets"):
         data = model["modules"][module]
         if not data["count"]:
             continue
@@ -1865,7 +1891,7 @@ def build_native_lovelace(model: dict[str, Any]) -> dict[str, Any]:
                     }
                 )
             module_sections.extend(_security_camera_sections(model))
-        elif module in ("lights", "covers", "climate", "media"):
+        elif module in ("lights", "covers", "climate", "media", "cameras", "switches", "outlets"):
             assigned = set()
             search_groups = []
             for area in model["areas"]:
@@ -1880,14 +1906,14 @@ def build_native_lovelace(model: dict[str, Any]) -> dict[str, Any]:
                         _light_heading(area, area["name"])
                         if module == "lights" else None
                     ),
-                    "entities": [_entity_card(item) for item in items],
+                    "entities": [_search_entity_card(item) for item in items],
                 })
             unassigned = [item for item in data["entities"] if item["entity_id"] not in assigned]
             if unassigned:
                 search_groups.append({
                     "name": "Altri dispositivi",
                     "icon": data["icon"],
-                    "entities": [_entity_card(item) for item in unassigned],
+                    "entities": [_search_entity_card(item) for item in unassigned],
                 })
             module_sections = [
                 _branding_section(model, data["label"], column_span=3),
@@ -1902,6 +1928,9 @@ def build_native_lovelace(model: dict[str, Any]) -> dict[str, Any]:
                             "covers": "Cerca un'apertura...",
                             "climate": "Cerca un climatizzatore...",
                             "media": "Cerca un dispositivo multimediale...",
+                            "cameras": "Cerca una telecamera...",
+                            "switches": "Cerca un interruttore...",
+                            "outlets": "Cerca una presa...",
                         }[module],
                         "groups": search_groups,
                         "grid_options": {"columns": "full", "rows": "auto"},

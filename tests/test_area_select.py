@@ -15,7 +15,7 @@ class AreaSelectTests(unittest.TestCase):
         )
 
     def cards(self, view):
-        return [card.get("card", card) for section in view.get("sections", []) for card in section.get("cards", [])]
+        return [card.get("card", card) for section in view.get("sections", []) for outer in section.get("cards", []) for card in [outer]+[item for group in outer.get("groups",[]) for item in ([group["heading_card"]] if group.get("heading_card") else [])+group["entities"]]]
 
     def test_input_select_is_available_and_usable_in_area(self):
         entity_id = "input_select.pdc_modalita_estate_inverno"

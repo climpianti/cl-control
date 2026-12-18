@@ -9,7 +9,7 @@ class AreaButtonTests(unittest.TestCase):
         self.assertIn(eid,[e["entity_id"] for e in model["areas"][0]["entities"]["commands"]])
         config=build_native_lovelace(model)
         view=next(v for v in config["views"] if v["path"]=="area-strada")
-        cards=[c.get("card",c) for section in view["sections"] for c in section.get("cards",[])]
+        cards=[c.get("card",c) for section in view["sections"] for outer in section.get("cards",[]) for c in [outer]+[item for group in outer.get("groups",[]) for item in group["entities"]]]
         card=next(c for c in cards if c.get("entity")==eid)
         self.assertEqual(card["type"],"custom:cl-control-command-glass-card")
         self.assertEqual(card["grid_options"]["columns"],"full")
