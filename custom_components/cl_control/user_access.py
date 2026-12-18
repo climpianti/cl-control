@@ -198,30 +198,32 @@ def restricted_dashboard(payload: dict[str, Any], scope: dict[str, Any] | None) 
 
     def view(path, name, entries, module=None):
         sections = [_branding_section(presentation, name, column_span=3)]
-        if module in {"lights", "covers", "climate", "media"}:
-            groups = []
+        groups = []
+        if module:
             for area in areas:
                 items = [e for e in entries if e["area_id"] == str(area.get("id") or "")]
                 if items:
                     groups.append({"name": area.get("name") or area["id"],
                                    "icon": AREA_MODULE_LABELS[module][1],
-                                   "entities": tiles(items)})
+                                   "module": module, "entities": tiles(items)})
             known = {str(area.get("id") or "") for area in areas}
             other = [e for e in entries if e["area_id"] not in known]
             if other:
                 groups.append({"name": "Altri dispositivi",
                                "icon": AREA_MODULE_LABELS[module][1],
-                               "entities": tiles(other)})
-            sections.append({"type": "grid", "column_span": 3, "cards": [{
-                "type": "custom:cl-control-entity-search-card", "module": module,
-                "groups": groups, "grid_options": {"columns": "full", "rows": "auto"},
-            }]})
+                               "module": module, "entities": tiles(other)})
         else:
             for kind in SYSTEMS:
                 items = [e for e in entries if e["module"] == kind]
                 if items:
-                    label = AREA_MODULE_LABELS.get(kind, (name, ""))[0]
-                    sections.append({"type": "grid", "cards": [heading(label), *tiles(items)]})
+                    label, icon = AREA_MODULE_LABELS.get(kind, (name, "mdi:view-grid-outline"))
+                    groups.append({"name": label, "icon": icon, "module": kind,
+                                   "entities": tiles(items)})
+        if groups:
+            sections.append({"type": "grid", "column_span": 3, "cards": [{
+                "type": "custom:cl-control-entity-search-card", "module": module or "area",
+                "groups": groups, "grid_options": {"columns": "full", "rows": "auto"},
+            }]})
         return {"type": "sections", "title": name, "path": path,
                 "subview": True, "visible": False, "back_path": "home",
                 "max_columns": 3, "sections": sections}
