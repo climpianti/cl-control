@@ -74,3 +74,19 @@ test('unavailable and unrecognized state do not become active; search filters ca
   assert.equal(result.other.length, 1);
   assert.deepEqual(result.other[0].entities.map(x=>x.entity),['media_player.one']);
 });
+
+test('mixed area: search by name or entity ID, filter active or inactive, exclude neutral states', async () => {
+  const {filterSearchGroups, groupActiveFirst} = await load();
+  const groups = [{name:'Luci',entities:[{entity:'light.led',name:'LED Cucìna'}, {entity:'light.off',name:'LED bagno'}, {entity:'light.na',name:'LED guasta'}]},
+    {name:'Interruttori',module:'switches',entities:[{entity:'switch.garden',name:'Giardino'}]},
+    {name:'Comandi',module:'commands',entities:[{entity:'input_button.action',name:'Comando'}]}];
+  const states={'light.led':{state:'on'},'light.off':{state:'off'},'light.na':{state:'unavailable'},'switch.garden':{state:'on'},'input_button.action':{state:'2026-01-01'}};
+  const ids=g=>g.flatMap(x=>x.entities.map(e=>e.entity));
+  assert.deepEqual(ids(filterSearchGroups(groups,'area',states,'cucina','all')),['light.led']);
+  assert.deepEqual(ids(filterSearchGroups(groups,'area',states,'switch.garden','active')),['switch.garden']);
+  assert.deepEqual(ids(filterSearchGroups(groups,'area',states,'led','inactive')),['light.off']);
+  assert.deepEqual(ids(filterSearchGroups(groups,'area',states,'','active')),['light.led','switch.garden']);
+  assert.deepEqual(ids(filterSearchGroups(groups,'area',states,'','inactive')),['light.off']);
+  assert.deepEqual(ids(groupActiveFirst(groups,'area',states).active),['light.led','switch.garden']);
+  assert.deepEqual(ids(filterSearchGroups(groups,'area',states,'','all')),['light.led','light.off','light.na','switch.garden','input_button.action']);
+});
