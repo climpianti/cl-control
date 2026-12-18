@@ -62,7 +62,7 @@ class CardPowerTest(unittest.TestCase):
             areas=[{"id":"room","name":"Room"}],runtime=overrides,
             site={},branding={},version="test",revision=1)
         view=next(v for v in build_native_lovelace(model)["views"] if v["path"]=="area-room")
-        cards=[c for sec in view["sections"] for c in sec["cards"]]
+        cards=[c for sec in view["sections"] for outer in sec["cards"] for c in [outer]+[item for group in outer.get("groups",[]) for item in group["entities"]]]
         by_id=lambda eid:next(c for c in cards if c.get("entity")==eid)
         self.assertEqual(by_id("light.lamp")["power_entity"],"sensor.power")
         self.assertEqual(by_id("switch.socket")["type"],"custom:cl-control-switch-glass-card")
