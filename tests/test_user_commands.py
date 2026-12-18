@@ -79,7 +79,7 @@ class UserCommandAccessTests(unittest.TestCase):
         self.assertEqual([x["path"] for x in result["config"]["views"]],
                          ["home", "area-street", "commands"])
         area_cards = [card for section in result["config"]["views"][1]["sections"]
-                      for card in section["cards"]]
+                      for outer in section["cards"] for card in [outer]+[item for group in outer.get("groups",[]) for item in group["entities"]]]
         command_card = next(x for x in area_cards if x.get("entity"))
         self.assertEqual(command_card["type"], "custom:cl-control-command-glass-card")
         self.assertTrue(command_card["require_confirmation"])
